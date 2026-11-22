@@ -13,8 +13,9 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory
+from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory, SystemSetting
 from ml_engine.predict import get_predictor
+from app.services.impact_tracker import ImpactTracker
 
 main_bp = Blueprint("main", __name__)
 
@@ -27,7 +28,7 @@ def index():
 
 @main_bp.route("/dashboard")
 def dashboard():
-    """SaaS Dashboard view with live KPI cards and Chart.js graphs."""
+    """SaaS Dashboard view with live KPI cards, Impact Overview, and Chart.js graphs."""
     total_records = MessRecord.query.count()
     completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
     ongoing_records = MessRecord.query.filter(MessRecord.consumed_meals.is_(None)).count()
@@ -54,6 +55,10 @@ def dashboard():
         "ongoing_records": ongoing_records,
     }
 
+    # Food Waste Reduction & Impact Tracking Summary
+    impact_summary = ImpactTracker.calculate_summary()
+    insights = ImpactTracker.get_insights()
+
     # Get recent 8 mess logs
     recent_records = (
         MessRecord.query.order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
@@ -61,7 +66,13 @@ def dashboard():
         .all()
     )
 
-    return render_template("dashboard.html", stats=stats, recent_records=recent_records)
+    return render_template(
+        "dashboard.html",
+        stats=stats,
+        impact=impact_summary,
+        insights=insights,
+        recent_records=recent_records
+    )
 
 
 @main_bp.route("/entry", methods=["GET", "POST"])
@@ -271,7 +282,10 @@ def predict():
 
 @main_bp.route("/analytics")
 def analytics():
-    """Waste Analytics page displaying actual aggregated metrics."""
+    """Waste Analytics page displaying actual aggregated metrics and impact reduction data."""
+    start_date_str = request.args.get("start_date", "").strip()
+    end_date_str = request.args.get("end_date", "").strip()
+
     total_records = MessRecord.query.count()
     completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
 
@@ -334,7 +348,35 @@ def analytics():
         "completed_records": completed_records,
     }
 
-    return render_template("analytics.html", analytics=analytics_data)
+    # Food Waste Reduction & Impact Analysis
+    impact_summary = ImpactTracker.calculate_summary(start_date_str=start_date_str, end_date_str=end_date_str)
+    insights = ImpactTracker.get_insights()
+
+    return render_template(
+        "analytics.html",
+        analytics=analytics_data,
+        impact=impact_summary,
+        insights=insights,
+        filter_start=start_date_str,
+        filter_end=end_date_str
+    )
+
+
+@main_bp.route("/impact-report")
+def impact_report():
+    """Printable and executive view of the Food Waste Impact Audit Report."""
+    summary = ImpactTracker.calculate_summary()
+    charts = ImpactTracker.get_charts_data()
+    insights = ImpactTracker.get_insights()
+    now_str = datetime.now().strftime("%d %B %Y, %I:%M %p")
+
+    return render_template(
+        "impact_report.html",
+        summary=summary,
+        charts=charts,
+        insights=insights,
+        generated_at=now_str
+    )
 
 
 @main_bp.route("/records")

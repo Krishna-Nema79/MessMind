@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Waste Impact Audit Report - MessMind</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 24px;
+        }
+        .report-page {
+            max-width: 960px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+            padding: 40px;
+        }
+        .report-header {
+            border-bottom: 2px solid #15803d;
+            padding-bottom: 20px;
+            margin-bottom: 28px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+        }
+        .report-title h1 {
+            font-size: 26px;
+            color: #14532d;
+            margin: 0 0 6px 0;
+            font-weight: 700;
+        }
+        .report-title .tagline {
+            font-size: 14px;
+            color: #15803d;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .report-meta {
+            text-align: right;
+            font-size: 12px;
+            color: #64748b;
+        }
+        .print-btn-bar {
+            max-width: 960px;
+            margin: 0 auto 16px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 16px;
+            margin-bottom: 30px;
+        }
+        .kpi-box {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+        .kpi-box.primary {
+            background: #14532d;
+            color: #ffffff;
+            border-color: #14532d;
+        }
+        .kpi-box.primary .kpi-label {
+            color: #bbf7d0;
+        }
+        .kpi-box.primary .kpi-val {
+            color: #ffffff;
+        }
+        .kpi-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: #166534;
+            margin-bottom: 6px;
+        }
+        .kpi-val {
+            font-size: 24px;
+            font-weight: 800;
+            color: #15803d;
+        }
+        .kpi-sub {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+        .report-section {
+            margin-bottom: 32px;
+        }
+        .section-heading {
+            font-size: 16px;
+            font-weight: 700;
+            color: #0f172a;
+            border-left: 4px solid #15803d;
+            padding-left: 10px;
+            margin-bottom: 14px;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .data-table th, .data-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+        .data-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-weight: 600;
+        }
+        .signoff-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px dashed #cbd5e1;
+        }
+        .signoff-box {
+            text-align: center;
+            font-size: 12px;
+            color: #475569;
+        }
+        .signoff-line {
+            height: 40px;
+            border-bottom: 1px solid #94a3b8;
+            margin-bottom: 8px;
+        }
+        @media print {
+            body {
+                background: #ffffff;
+                padding: 0;
+            }
+            .print-btn-bar {
+                display: none;
+            }
+            .report-page {
+                box-shadow: none;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="print-btn-bar">
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary btn-sm">&larr; Back to Dashboard</a>
+        <div>
+            <a href="{{ url_for('api.export_impact_csv') }}" class="btn btn-secondary btn-sm">📄 Download CSV Data</a>
+            <button onclick="window.print()" class="btn btn-primary btn-sm" style="margin-left: 8px;">🖨️ Print / Save as PDF</button>
+        </div>
+    </div>
+
+    <div class="report-page">
+        <!-- Header -->
+        <div class="report-header">
+            <div class="report-title">
+                <h1>🌱 MessMind Food Waste Audit Report</h1>
+                <div class="tagline">PREDICT BETTER. PREPARE SMARTER. WASTE LESS.</div>
+            </div>
+            <div class="report-meta">
+                <div><strong>Institution:</strong> College Hostel Dining Hall</div>
+                <div><strong>Audit Date:</strong> {{ generated_at }}</div>
+                <div><strong>Cutoff Date:</strong> {{ summary.baseline.cutoff_date }}</div>
+            </div>
+        </div>
+
+        <!-- 5 Key Performance Indicators -->
+        <div class="kpi-row">
+            <div class="kpi-box primary">
+                <div class="kpi-label">Waste Reduction</div>
+                <div class="kpi-val">{{ summary.reduction_percentage }}%</div>
+                <div class="kpi-sub">((Baseline - Current) / Baseline)</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">Total Food Saved</div>
+                <div class="kpi-val">{{ summary.total_food_saved_kg }} kg</div>
+                <div class="kpi-sub">{{ "{:,}".format(summary.meals_saved) }} meals preserved</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">Current Waste</div>
+                <div class="kpi-val">{{ summary.total_waste_generated_kg }} kg</div>
+                <div class="kpi-sub">{{ "{:,}".format(summary.current.wasted_meals) }} plates unconsumed</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">Money Saved</div>
+                <div class="kpi-val">₹{{ "{:,.0f}".format(summary.total_money_saved) }}</div>
+                <div class="kpi-sub">@ ₹{{ summary.cost_per_kg }}/kg food cost</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-label">CO₂e Prevented</div>
+                <div class="kpi-val">{{ summary.co2_prevented_kg }} kg</div>
+                <div class="kpi-sub">{{ "{:,.0f}".format(summary.water_conserved_liters) }} L water saved</div>
+            </div>
+        </div>
+
+        <!-- Section 1: Period Comparison Table -->
+        <div class="report-section">
+            <div class="section-heading">1. Operational Baseline vs. Implementation Period Comparison</div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Metric</th>
+                        <th>Baseline Period (Manual Logging)</th>
+                        <th>Current Implementation Period</th>
+                        <th>Observed Variance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Tracked Operating Days</strong></td>
+                        <td>{{ summary.baseline.unique_days }} days</td>
+                        <td>{{ summary.current.unique_days }} days</td>
+                        <td>-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Total Meals Prepared</strong></td>
+                        <td>{{ "{:,}".format(summary.baseline.prepared_meals) }}</td>
+                        <td>{{ "{:,}".format(summary.current.prepared_meals) }}</td>
+                        <td>-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Total Meals Consumed</strong></td>
+                        <td>{{ "{:,}".format(summary.baseline.consumed_meals) }}</td>
+                        <td>{{ "{:,}".format(summary.current.consumed_meals) }}</td>
+                        <td>-</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Actual Wasted Meals</strong></td>
+                        <td>{{ "{:,}".format(summary.baseline.wasted_meals) }}</td>
+                        <td>{{ "{:,}".format(summary.current.wasted_meals) }}</td>
+                        <td><strong style="color: #15803d;">-{{ "{:,}".format(summary.meals_saved) }} meals saved</strong></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Waste Percentage (%)</strong></td>
+                        <td>{{ summary.baseline.waste_percentage }}%</td>
+                        <td>{{ summary.current.waste_percentage }}%</td>
+                        <td><strong style="color: #15803d;">{{ summary.reduction_percentage }}% reduction</strong></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Average Daily Waste</strong></td>
+                        <td>{{ summary.baseline.daily_avg_waste_kg }} kg/day</td>
+                        <td>{{ summary.current.daily_avg_waste_kg }} kg/day</td>
+                        <td><strong style="color: #15803d;">-{{ summary.daily_reduction_kg }} kg/day</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Section 2: Financial and Environmental Impact Breakdown -->
+        <div class="report-section">
+            <div class="section-heading">2. Financial Savings & Environmental Impact Projection</div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Timeframe</th>
+                        <th>Food Waste Reduced (kg)</th>
+                        <th>Equivalent Meals Saved</th>
+                        <th>Monetary Savings (INR)</th>
+                        <th>GHG Avoided (kg CO₂e)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Daily Average</strong></td>
+                        <td>{{ summary.daily_reduction_kg }} kg</td>
+                        <td>{{ summary.daily_reduction_meals }} meals</td>
+                        <td>₹{{ "{:,.2f}".format(summary.daily_money_saved) }}</td>
+                        <td>{{ "{:.1f}".format(summary.daily_reduction_kg * summary.co2_factor) }} kg</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Weekly Progression</strong></td>
+                        <td>{{ summary.weekly_reduction_kg }} kg</td>
+                        <td>{{ summary.weekly_reduction_meals }} meals</td>
+                        <td>₹{{ "{:,.2f}".format(summary.weekly_money_saved) }}</td>
+                        <td>{{ "{:.1f}".format(summary.weekly_reduction_kg * summary.co2_factor) }} kg</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Monthly Pace</strong></td>
+                        <td>{{ summary.monthly_reduction_kg }} kg</td>
+                        <td>{{ summary.monthly_reduction_meals }} meals</td>
+                        <td>₹{{ "{:,.2f}".format(summary.monthly_money_saved) }}</td>
+                        <td>{{ "{:.1f}".format(summary.monthly_reduction_kg * summary.co2_factor) }} kg</td>
+                    </tr>
+                    <tr style="background: #f0fdf4;">
+                        <td><strong>Annualized Projection</strong></td>
+                        <td><strong>{{ "{:,.1f}".format(summary.daily_reduction_kg * 365) }} kg</strong></td>
+                        <td><strong>{{ "{:,}".format(summary.daily_reduction_meals * 365) }} meals</strong></td>
+                        <td><strong style="color: #15803d;">₹{{ "{:,.2f}".format(summary.annual_projected_savings) }}</strong></td>
+                        <td><strong>{{ "{:,.1f}".format(summary.daily_reduction_kg * 365 * summary.co2_factor) }} kg</strong></td>
+                    </tr>
+                </tbody>
+            </table>
+            <div style="font-size: 11px; color: #64748b; margin-top: 8px;">
+                * Conversion standard: ₹{{ summary.cost_per_kg }}/kg food preparation cost, 0.45 kg/portion, 2.5 kg CO₂e greenhouse gas avoided per kg food saved (FAO/EPA WARM model), and 1,000 Liters embedded water conserved per kg food waste avoided.
+            </div>
+        </div>
+
+        <!-- Section 3: Kitchen Insights -->
+        <div class="report-section">
+            <div class="section-heading">3. Empirical Food Waste Insights & Menu Audit</div>
+            <div style="font-size: 13px; line-height: 1.6; color: #334155; margin-bottom: 16px;">
+                <p>• <strong>High-Waste Session:</strong> <strong>{{ insights.highest_waste_meal }}</strong> accounts for the largest proportion ({{ insights.highest_waste_meal_share }}%) of cumulative discarded food portions.</p>
+                <p>• <strong>Peak Waste Day:</strong> <strong>{{ insights.highest_waste_day }}</strong> displays an average waste rate of {{ insights.highest_waste_day_rate }}%, primarily caused by student weekend travel.</p>
+                <p>• <strong>AI Predictive Guidance:</strong> {{ insights.prediction_impact_note }}</p>
+            </div>
+
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Top Wasted Menu Items</th>
+                        <th>Total Unconsumed Meals</th>
+                        <th>Average Session Waste %</th>
+                        <th>Times Cooked</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in insights.top_wasted_menus %}
+                    <tr>
+                        <td><strong>{{ m.menu_name }}</strong></td>
+                        <td>{{ "{:,}".format(m.total_waste_meals) }} meals</td>
+                        <td>{{ m.avg_waste_pct }}%</td>
+                        <td>{{ m.occurrences }} sessions</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Sign-off Block -->
+        <div class="signoff-grid">
+            <div class="signoff-box">
+                <div class="signoff-line"></div>
+                <strong>Mess Supervisor / In-Charge</strong>
+                <div>Dayananda Sagar College of Engg.</div>
+            </div>
+            <div class="signoff-box">
+                <div class="signoff-line"></div>
+                <strong>Head Cook / Catering Manager</strong>
+                <div>Kitchen Operations Team</div>
+            </div>
+            <div class="signoff-box">
+                <div class="signoff-line"></div>
+                <strong>Hostel Warden / Administrator</strong>
+                <div>Student Residential Life</div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

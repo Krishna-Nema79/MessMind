@@ -49,3 +49,7 @@ database/*.sqlite3
 # OS files
 .DS_Store
 Thumbs.db
+
+# Scratch and build directories
+scratch/
+

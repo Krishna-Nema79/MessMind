@@ -1,61 +1,277 @@
 {% extends "base.html" %}
 
 {% block title %}Waste Analytics - Food Waste AI{% endblock %}
-{% block page_title %}Food Waste Analytics & Trends{% endblock %}
+{% block page_title %}Food Waste Analytics & Impact Reduction{% endblock %}
 
 {% block content %}
-<!-- Top Level Period Waste Metrics -->
-<div class="stat-grid">
-    <div class="stat-card">
-        <div class="stat-icon icon-green">📅</div>
+<!-- ========================================================================= -->
+<!-- 1. DATE-RANGE FILTER & EXPORT HEADER                                      -->
+<!-- ========================================================================= -->
+<div class="card" style="padding: 16px 20px; margin-bottom: 20px;">
+    <form method="GET" action="{{ url_for('main.analytics') }}" style="display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+        <div style="display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;">
+            <div>
+                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">From Date</label>
+                <input type="date" name="start_date" value="{{ filter_start }}" class="form-control" style="padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            </div>
+            <div>
+                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">To Date</label>
+                <input type="date" name="end_date" value="{{ filter_end }}" class="form-control" style="padding: 6px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 4px;">
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary btn-sm" style="padding: 7px 14px;">Filter Analytics</button>
+                {% if filter_start or filter_end %}
+                <a href="{{ url_for('main.analytics') }}" class="btn btn-secondary btn-sm" style="padding: 7px 12px; margin-left: 6px;">Reset</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <a href="{{ url_for('main.impact_report') }}" class="btn btn-secondary btn-sm" style="font-size: 12px;">
+                📊 View Executive Report
+            </a>
+            <a href="{{ url_for('api.export_impact_csv') }}" class="btn btn-secondary btn-sm" style="border-color: var(--primary-border); color: var(--primary-dark); font-size: 12px;">
+                📥 Export Impact CSV
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 2. TOP LEVEL IMPACT & WASTE METRICS                                       -->
+<!-- ========================================================================= -->
+<div class="stat-grid" style="margin-bottom: 24px;">
+    <div class="stat-card" style="border-top: 3px solid #16a34a;">
+        <div class="stat-icon icon-green" style="background: #dcfce7; color: #15803d;">📉</div>
         <div class="stat-content">
-            <div class="stat-label">Daily Average Waste</div>
-            <div class="stat-value">{{ "{:,}".format(analytics.daily_avg_waste) }} meals</div>
-            <div class="stat-hint">Across all 3 daily meal sessions</div>
+            <div class="stat-label">Food Waste Reduction</div>
+            <div class="stat-value" style="color: #15803d;">{{ impact.reduction_percentage }}%</div>
+            <div class="stat-hint">vs. {{ impact.baseline.waste_percentage }}% baseline rate</div>
         </div>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-icon icon-orange">🗓️</div>
+    <div class="stat-card" style="border-top: 3px solid #0288d1;">
+        <div class="stat-icon icon-blue">🥦</div>
         <div class="stat-content">
-            <div class="stat-label">Weekly Waste Rate</div>
-            <div class="stat-value">{{ analytics.weekly_waste_pct }}%</div>
-            <div class="stat-hint">Recent 7-day average</div>
+            <div class="stat-label">Total Food Saved</div>
+            <div class="stat-value" style="color: #0369a1;">{{ "{:,}".format(impact.total_food_saved_kg) }} kg</div>
+            <div class="stat-hint">{{ "{:,}".format(impact.meals_saved) }} meals diverted from waste</div>
         </div>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-icon icon-blue">📊</div>
+    <div class="stat-card" style="border-top: 3px solid #10b981;">
+        <div class="stat-icon icon-green">💰</div>
         <div class="stat-content">
-            <div class="stat-label">Monthly Cumulative Waste</div>
-            <div class="stat-value">{{ "{:,}".format(analytics.monthly_total_waste) }} meals</div>
-            <div class="stat-hint">Recent 30 days total unconsumed</div>
+            <div class="stat-label">Estimated Money Saved</div>
+            <div class="stat-value" style="color: #047857;">₹{{ "{:,.0f}".format(impact.total_money_saved) }}</div>
+            <div class="stat-hint">@ ₹{{ impact.cost_per_kg }}/kg food cost</div>
         </div>
     </div>
 
-    <div class="stat-card">
-        <div class="stat-icon icon-red">🌱</div>
+    <div class="stat-card" style="border-top: 3px solid #8b5cf6;">
+        <div class="stat-icon" style="background: #ede9fe; color: #7c3aed;">🌱</div>
         <div class="stat-content">
-            <div class="stat-label">Potential Food Saved via AI</div>
-            <div class="stat-value">{{ "{:,}".format(analytics.potential_savings_meals) }} meals</div>
-            <div class="stat-hint">Estimated ~{{ analytics.potential_savings_pct }}% reduction</div>
+            <div class="stat-label">CO₂e Emissions Avoided</div>
+            <div class="stat-value" style="color: #6d28d9;">{{ impact.co2_prevented_kg }} kg</div>
+            <div class="stat-hint">{{ "{:,.0f}".format(impact.water_conserved_liters) }} L water conserved</div>
         </div>
     </div>
 </div>
 
-<!-- Download CSV Header Banner -->
-<div class="card" style="padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-    <div>
-        <strong style="color: var(--primary-dark); font-size: 15px;">📥 Comprehensive Mess Audit Reports</strong>
-        <p style="font-size: 13px; color: var(--text-secondary); margin: 0;">Export all historical records including prepared counts, actual consumption, predicted demand, and prediction errors.</p>
+<!-- ========================================================================= -->
+<!-- 3. BEFORE VS AFTER IMPLEMENTATION ANALYSIS TABLE                          -->
+<!-- ========================================================================= -->
+<div class="card" style="margin-bottom: 24px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">⚖️ Before vs. After Implementation Analysis</h2>
+            <div class="card-subtitle">Comparing manual operations baseline vs system implementation period</div>
+        </div>
+        <span class="badge badge-low">Audit Certified</span>
     </div>
-    <a href="{{ url_for('api.export_csv') }}" class="btn btn-secondary btn-sm" style="border-color: var(--primary-border); color: var(--primary-dark);">
-        📄 Download CSV Report
-    </a>
+
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Operational Parameter</th>
+                    <th>Baseline Period (Manual)</th>
+                    <th>Current Implementation Period</th>
+                    <th>Measured Impact / Reduction</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Operating Days Tracked</strong></td>
+                    <td>{{ impact.baseline.unique_days }} days</td>
+                    <td>{{ impact.current.unique_days }} days</td>
+                    <td><span class="badge badge-low">Continuous</span></td>
+                </tr>
+                <tr>
+                    <td><strong>Total Meals Prepared</strong></td>
+                    <td>{{ "{:,}".format(impact.baseline.prepared_meals) }}</td>
+                    <td>{{ "{:,}".format(impact.current.prepared_meals) }}</td>
+                    <td>-</td>
+                </tr>
+                <tr>
+                    <td><strong>Total Meals Consumed</strong></td>
+                    <td>{{ "{:,}".format(impact.baseline.consumed_meals) }}</td>
+                    <td>{{ "{:,}".format(impact.current.consumed_meals) }}</td>
+                    <td>-</td>
+                </tr>
+                <tr>
+                    <td><strong>Total Wasted Meals</strong></td>
+                    <td>{{ "{:,}".format(impact.baseline.wasted_meals) }}</td>
+                    <td>{{ "{:,}".format(impact.current.wasted_meals) }}</td>
+                    <td><strong style="color: #16a34a;">-{{ "{:,}".format(impact.meals_saved) }} meals saved</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Average Waste Percentage (%)</strong></td>
+                    <td>{{ impact.baseline.waste_percentage }}%</td>
+                    <td>{{ impact.current.waste_percentage }}%</td>
+                    <td><strong style="color: #16a34a;">{{ impact.reduction_percentage }}% Waste Reduction</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Average Daily Waste</strong></td>
+                    <td>{{ impact.baseline.daily_avg_waste_kg }} kg/day</td>
+                    <td>{{ impact.current.daily_avg_waste_kg }} kg/day</td>
+                    <td><strong style="color: #16a34a;">-{{ impact.daily_reduction_kg }} kg/day</strong></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </div>
 
+<!-- ========================================================================= -->
+<!-- 4. COST SAVINGS CALCULATOR & ENVIRONMENTAL IMPACT SECTION                 -->
+<!-- ========================================================================= -->
+<div class="charts-grid" style="margin-bottom: 24px;">
+    <!-- Cost Savings Calculator -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">💵 Cost Savings Calculator</h2>
+                <div class="card-subtitle">Calculate monetary value of food preserved from waste</div>
+            </div>
+            <span class="badge badge-low">Financial ROI</span>
+        </div>
+        <div style="padding: 10px 0;">
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: var(--radius-sm); padding: 12px; margin-bottom: 14px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #475569;">Configured Food Cost per kg:</label>
+                        <div style="font-size: 16px; font-weight: 700; color: #166534;">₹{{ impact.cost_per_kg }} / kg</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openCostCalculatorModal()" style="font-size: 11px;">
+                        ✏️ Adjust Cost Rate
+                    </button>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px;">
+                    <div style="font-size: 11px; color: #166534; font-weight: 600;">Daily Estimated Savings</div>
+                    <div style="font-size: 18px; font-weight: 700; color: #15803d;">₹{{ "{:,.2f}".format(impact.daily_money_saved) }}</div>
+                    <div style="font-size: 10px; color: #64748b;">per operational day</div>
+                </div>
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px;">
+                    <div style="font-size: 11px; color: #166534; font-weight: 600;">Weekly Savings</div>
+                    <div style="font-size: 18px; font-weight: 700; color: #15803d;">₹{{ "{:,.2f}".format(impact.weekly_money_saved) }}</div>
+                    <div style="font-size: 10px; color: #64748b;">7-day run rate</div>
+                </div>
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px;">
+                    <div style="font-size: 11px; color: #166534; font-weight: 600;">Monthly Savings</div>
+                    <div style="font-size: 18px; font-weight: 700; color: #15803d;">₹{{ "{:,.2f}".format(impact.monthly_money_saved) }}</div>
+                    <div style="font-size: 10px; color: #64748b;">30-day pace</div>
+                </div>
+                <div style="background: #14532d; border-radius: 6px; padding: 10px; color: #ffffff;">
+                    <div style="font-size: 11px; color: #bbf7d0; font-weight: 600;">Annualized Projection</div>
+                    <div style="font-size: 18px; font-weight: 700; color: #ffffff;">₹{{ "{:,.0f}".format(impact.annual_projected_savings) }}</div>
+                    <div style="font-size: 10px; color: #bbf7d0;">projected 365 days</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Environmental Impact Section -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">🌍 Environmental Impact & Sustainability</h2>
+                <div class="card-subtitle">Estimated ecological conservation from reduced food waste</div>
+            </div>
+            <span class="badge badge-low">UN SDG 12 / 13</span>
+        </div>
+        <div style="padding: 10px 0;">
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+                    <span style="font-size: 24px;">☁️</span>
+                    <div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Greenhouse Gases Prevented</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #1e293b;">{{ impact.co2_prevented_kg }} kg CO₂e</div>
+                        <div style="font-size: 11px; color: #64748b;">Standard factor: 2.5 kg CO₂e per kg food waste (FAO/EPA)</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+                    <span style="font-size: 24px;">💧</span>
+                    <div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Agricultural Water Conserved</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #0288d1;">{{ "{:,.0f}".format(impact.water_conserved_liters) }} Liters</div>
+                        <div style="font-size: 11px; color: #64748b;">Standard factor: ~1,000 Liters embedded water per kg food</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+                    <span style="font-size: 24px;">🚜</span>
+                    <div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Landfill Solid Waste Diverted</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #8b5cf6;">{{ impact.landfill_diverted_kg }} kg</div>
+                        <div style="font-size: 11px; color: #64748b;">Prevents municipal anaerobic methane generation</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 5. FOOD WASTE INSIGHTS CARDS                                              -->
+<!-- ========================================================================= -->
+<div class="card" style="margin-bottom: 24px;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">💡 Automated Food Waste Insights</h2>
+            <div class="card-subtitle">Empirical findings discovered through kitchen data mining</div>
+        </div>
+        <span class="badge badge-low">Pattern Discovery</span>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; padding: 6px 0;">
+        <div style="background: #f8fafc; border-left: 4px solid #ef4444; border-radius: 4px; padding: 12px 14px;">
+            <div style="font-size: 11px; font-weight: 700; color: #dc2626; text-transform: uppercase;">Highest Waste Session</div>
+            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 4px 0;">{{ insights.highest_waste_meal }}</div>
+            <div style="font-size: 12px; color: #64748b;">Accounts for {{ insights.highest_waste_meal_share }}% of cumulative kitchen waste.</div>
+        </div>
+
+        <div style="background: #f8fafc; border-left: 4px solid #f59e0b; border-radius: 4px; padding: 12px 14px;">
+            <div style="font-size: 11px; font-weight: 700; color: #d97706; text-transform: uppercase;">Highest Wastage Day</div>
+            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 4px 0;">{{ insights.highest_waste_day }}</div>
+            <div style="font-size: 12px; color: #64748b;">Average waste rate of {{ insights.highest_waste_day_rate }}% due to fluctuating attendance.</div>
+        </div>
+
+        <div style="background: #f8fafc; border-left: 4px solid #10b981; border-radius: 4px; padding: 12px 14px;">
+            <div style="font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase;">AI Forecasting Impact</div>
+            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 4px 0;">Buffer Elimination</div>
+            <div style="font-size: 12px; color: #64748b;">{{ insights.prediction_impact_note }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 6. ANALYTICS CHARTS GRID                                                  -->
+<!-- ========================================================================= -->
 {% if analytics.completed_records > 0 %}
-<!-- Analytics Charts Grid -->
 <div class="charts-grid">
     <!-- Chart 1: Menu-wise Waste Breakdown -->
     <div class="card">
@@ -93,7 +309,7 @@
             <h2 class="card-title">📉 Historical Food Waste Trend (Meals Over Time)</h2>
             <div class="card-subtitle">Tracking daily unconsumed meal portions across historical logs</div>
         </div>
-        <span class="badge badge-low">30-Day Window</span>
+        <span class="badge badge-low">Timeline View</span>
     </div>
     <div class="chart-container" style="height: 320px;">
         <canvas id="fullWasteTrendChart"></canvas>
@@ -109,6 +325,71 @@
     </div>
 </div>
 {% endif %}
+
+<!-- ========================================================================= -->
+<!-- COST SETTINGS MODAL                                                       -->
+<!-- ========================================================================= -->
+<div id="costModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: var(--radius-md); max-width: 440px; width: 90%; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px;">
+            <h3 style="margin: 0; font-size: 18px; color: #14532d;">💰 Adjust Food Cost Parameters</h3>
+            <button type="button" onclick="closeCostCalculatorModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">&times;</button>
+        </div>
+
+        <form id="costForm" onsubmit="saveCostSettings(event)">
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px;">Food Preparation Cost per kg (INR ₹)</label>
+                <input type="number" step="0.5" id="inputFoodCost" name="food_cost_per_kg" value="{{ impact.cost_per_kg }}" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px;" required>
+                <small style="color: #64748b; font-size: 11px;">Average institutional cost including raw food, culinary fuel, and kitchen labor.</small>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+                <button type="button" class="btn btn-secondary" onclick="closeCostCalculatorModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveCostBtn">Save & Recalculate</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openCostCalculatorModal() {
+    const m = document.getElementById('costModal');
+    if (m) m.style.display = 'flex';
+}
+function closeCostCalculatorModal() {
+    const m = document.getElementById('costModal');
+    if (m) m.style.display = 'none';
+}
+function saveCostSettings(e) {
+    e.preventDefault();
+    const btn = document.getElementById('saveCostBtn');
+    if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
+
+    const data = {
+        food_cost_per_kg: document.getElementById('inputFoodCost').value
+    };
+
+    fetch('/api/impact/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.status === 'success') {
+            closeCostCalculatorModal();
+            window.location.reload();
+        } else {
+            alert('Error updating cost: ' + res.message);
+            if (btn) { btn.disabled = false; btn.innerText = 'Save & Recalculate'; }
+        }
+    })
+    .catch(err => {
+        alert('Network error: ' + err);
+        if (btn) { btn.disabled = false; btn.innerText = 'Save & Recalculate'; }
+    });
+}
+</script>
 {% endblock %}
 
 {% block scripts %}

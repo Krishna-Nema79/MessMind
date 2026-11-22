@@ -9,15 +9,23 @@
 In college hostels and institutions, mess operators face daily uncertainty regarding how many students will actually attend meals. Cooking too much leads to massive food and financial waste; cooking too little leaves students hungry. 
 
 ### 💡 The Solution
-This software system leverages historical consumption trends, expected attendance, day of the week, meal type, and menu items to **forecast actual meal demand using machine learning (Random Forest Regression)**. 
+This software system leverages historical consumption trends, expected attendance, day of the week, meal type, and menu items to **forecast actual meal demand using machine learning (Random Forest Regression)** and **track measurable percentage reductions in food waste over time**.
+
+The central motto of the project is:
+> **Predict Better. Prepare Smarter. Waste Less.**
 
 Mess administrators can:
-1. **Predict required meal portions** before cooking begins with a 5% kitchen safety buffer.
-2. **Log actual meals cooked vs. meals consumed** after dining hours.
-3. **Edit, update, and manage historical logs** with live recalculations.
-4. **Track food waste percentages and cost impacts** across days and menus via Chart.js.
-5. **Receive actionable human-verified surplus food advisories** for local NGO/donation outreach.
-6. **Monitor database connectivity and engine health** via `/api/health` and live dashboard indicator.
+1. **Track Food Waste Reduction (%)** using empirical baseline comparison:
+   $$\text{Waste Reduction (\%)} = \left(\frac{\text{Baseline Food Waste} - \text{Current Food Waste}}{\text{Baseline Food Waste}}\right) \times 100$$
+2. **Quantify Total Food Saved (kg) and Meals Preserved** from municipal disposal.
+3. **Calculate Approximate Monetary Savings (₹)** based on configurable food preparation cost per kg.
+4. **Assess Environmental Benefits** (GHG emissions prevented in kg CO₂e and embedded agricultural water conserved in Liters).
+5. **Predict required meal portions** before cooking begins with a 5% kitchen safety buffer.
+6. **Log actual meals cooked vs. meals consumed** after dining hours with ongoing dining session handling.
+7. **Discover automated food waste insights** (highest waste sessions, peak waste days, menu rankings, and AI efficiency gains).
+8. **Download comprehensive CSV audit reports and printable executive impact reports** for college administration.
+9. **Receive actionable human-verified surplus food advisories** for local NGO/donation outreach.
+10. **Monitor database connectivity and engine health** via `/api/health` and live dashboard indicator.
 
 ---
 
@@ -25,13 +33,16 @@ Mess administrators can:
 
 | Page | URL Route | Description & Features |
 |:---|:---|:---|
-| **📊 Dashboard** | `/dashboard` or `/` | High-level KPI cards (Total Prepared, Consumed, Wasted, Waste %), Recent Activity table, and interactive Chart.js graphs. |
+| **🌟 Impact & Dashboard** | `/dashboard` or `/` | Dedicated Food Waste Impact Overview (Reduction %, Food Saved kg, Waste Generated kg, Money Saved ₹, Meals Saved), 4 impact Chart.js graphs, Baseline Settings modal, Core Operations KPIs, and recent logs. |
 | **📝 Daily Entry** | `/entry` | Kitchen log form for attendance, menu, prepared count, and actual consumption with real-time client-side waste calculations. |
 | **🔮 AI Prediction** | `/predict` | Connects directly to the trained Random Forest model. Displays predicted consumption, 5% buffer cook recommendation, heuristic ensemble uncertainty range, and recent forecast logs. |
-| **📈 Waste Analytics**| `/analytics` | In-depth waste trends, daily/weekly/monthly stats, menu-wise waste comparison bar chart, and meal session distribution. |
+| **📈 Waste Analytics**| `/analytics` | Date-range comparisons, Before vs After implementation analysis, Cost Savings Calculator, Environmental Impact, and menu waste breakdowns. |
+| **📄 Impact Audit Report**| `/impact-report` | Executive printable report with period comparison tables, financial projections, environmental metrics, and institutional sign-off blocks. |
 | **🗂️ Historical Records**| `/records` | Searchable table of past mess records with 20-record pagination, date range filters, menu search, record editing (`/records/edit/<id>`), deletion, and CSV export. |
 | **🍲 Surplus Advisory**| `/surplus` | Flags batches with high unconsumed food (&ge; 20 portions) for physical safety inspection before coordinating with local NGOs. |
+| **📥 Export Impact CSV**| `/api/export-impact-report`| Downloadable audit spreadsheet with executive KPIs, baseline comparison, weekly progression, and menu audits. |
 | **🩺 Health & Diagnostics**| `/api/health` | REST endpoint reporting database connectivity, active engine, record counts, and sanitized connection URI. |
+
 
 ---
 

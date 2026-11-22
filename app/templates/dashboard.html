@@ -4,7 +4,206 @@
 {% block page_title %}College Mess Operations Dashboard{% endblock %}
 
 {% block content %}
-<!-- Top KPI Statistics Grid -->
+<!-- ========================================================================= -->
+<!-- 1. DEDICATED FOOD WASTE IMPACT & REDUCTION OVERVIEW                       -->
+<!-- ========================================================================= -->
+<div class="impact-section card" style="background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%); border: 1.5px solid #86efac; margin-bottom: 24px; box-shadow: 0 4px 14px rgba(22, 101, 52, 0.06);">
+    <!-- Impact Section Header & Actions -->
+    <div style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid #dcfce7; margin-bottom: 18px;">
+        <div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 22px;">🌟</span>
+                <h2 style="font-size: 19px; color: #14532d; font-weight: 700; margin: 0;">Food Waste Impact & Reduction Overview</h2>
+                <span class="badge badge-low" style="background: #dcfce7; color: #15803d; font-size: 11px;">Active Tracking</span>
+            </div>
+            <div style="color: #15803d; font-weight: 600; font-size: 13px; margin-top: 4px; letter-spacing: 0.3px;">
+                🎯 <em>Predict Better. Prepare Smarter. Waste Less.</em>
+            </div>
+            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                Comparing current operations against established manual baseline ({{ impact.baseline.waste_percentage }}% historical waste rate).
+            </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openBaselineModal()" style="border-color: #86efac; color: #166534; font-size: 12px;">
+                ⚙️ Baseline Settings
+            </button>
+            <a href="{{ url_for('main.impact_report') }}" class="btn btn-secondary btn-sm" style="border-color: #86efac; color: #166534; font-size: 12px;">
+                📊 Impact Report
+            </a>
+            <a href="{{ url_for('api.export_impact_csv') }}" class="btn btn-primary btn-sm" style="font-size: 12px;">
+                📥 Export CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- 5 Key Impact KPI Cards -->
+    <div class="stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 20px;">
+        <!-- Card 1: Food Waste Reduction (%) -->
+        <div class="stat-card" style="border-top: 3px solid #16a34a; background: #ffffff;">
+            <div class="stat-icon icon-green" style="background: #dcfce7; color: #15803d;">📉</div>
+            <div class="stat-content">
+                <div class="stat-label" style="font-weight: 700; color: #166534;">Waste Reduction (%)</div>
+                <div class="stat-value" style="color: #15803d; font-size: 26px;">{{ impact.reduction_percentage }}%</div>
+                <div class="stat-hint" title="Formula: ((Baseline Waste - Current Waste) / Baseline Waste) * 100">
+                    <span class="badge" style="background: #bbf7d0; color: #14532d; font-size: 10px; font-weight: 700;">Verified Reduction</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 2: Total Food Saved (kg) -->
+        <div class="stat-card" style="border-top: 3px solid #0288d1; background: #ffffff;">
+            <div class="stat-icon icon-blue">🥦</div>
+            <div class="stat-content">
+                <div class="stat-label">Total Food Saved</div>
+                <div class="stat-value" style="color: #0369a1; font-size: 26px;">{{ "{:,}".format(impact.total_food_saved_kg) }} <span style="font-size: 14px; font-weight: normal;">kg</span></div>
+                <div class="stat-hint">Saved from municipal disposal</div>
+            </div>
+        </div>
+
+        <!-- Card 3: Total Waste Generated (kg) -->
+        <div class="stat-card" style="border-top: 3px solid #f59e0b; background: #ffffff;">
+            <div class="stat-icon icon-orange">🗑️</div>
+            <div class="stat-content">
+                <div class="stat-label">Total Waste Generated</div>
+                <div class="stat-value" style="color: #b45309; font-size: 26px;">{{ "{:,}".format(impact.total_waste_generated_kg) }} <span style="font-size: 14px; font-weight: normal;">kg</span></div>
+                <div class="stat-hint">{{ "{:,}".format(impact.current.wasted_meals) }} plates unconsumed</div>
+            </div>
+        </div>
+
+        <!-- Card 4: Estimated Money Saved (₹) -->
+        <div class="stat-card" style="border-top: 3px solid #10b981; background: #ffffff;">
+            <div class="stat-icon icon-green">💰</div>
+            <div class="stat-content">
+                <div class="stat-label">Estimated Money Saved</div>
+                <div class="stat-value" style="color: #047857; font-size: 26px;">₹{{ "{:,.0f}".format(impact.total_money_saved) }}</div>
+                <div class="stat-hint">@ ₹{{ impact.cost_per_kg }}/kg food cost</div>
+            </div>
+        </div>
+
+        <!-- Card 5: Meals Saved / Better Utilized -->
+        <div class="stat-card" style="border-top: 3px solid #8b5cf6; background: #ffffff;">
+            <div class="stat-icon" style="background: #ede9fe; color: #7c3aed;">🍲</div>
+            <div class="stat-content">
+                <div class="stat-label">Meals Preserved</div>
+                <div class="stat-value" style="color: #6d28d9; font-size: 26px;">{{ "{:,}".format(impact.meals_saved) }}</div>
+                <div class="stat-hint">Saved through demand accuracy</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Timeframe Reduction Progress & Environmental Impact Ribbon -->
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: var(--radius-sm); padding: 14px 18px; margin-bottom: 20px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <!-- Pace Breakdown -->
+            <div style="border-right: 1px solid #f1f5f9; padding-right: 12px;">
+                <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 6px;">
+                    ⏱️ Periodic Waste Reduction Pace
+                </div>
+                <div style="font-size: 13px; color: #334155; line-height: 1.5;">
+                    <div>• <strong>Daily Reduction:</strong> {{ impact.daily_reduction_kg }} kg/day (₹{{ "{:,.0f}".format(impact.daily_money_saved) }}/day)</div>
+                    <div>• <strong>Weekly Reduction:</strong> {{ impact.weekly_reduction_kg }} kg/wk (₹{{ "{:,.0f}".format(impact.weekly_money_saved) }}/wk)</div>
+                    <div>• <strong>Monthly Reduction:</strong> {{ impact.monthly_reduction_kg }} kg/mo (₹{{ "{:,.0f}".format(impact.monthly_money_saved) }}/mo)</div>
+                </div>
+            </div>
+
+            <!-- Environmental Benefits -->
+            <div>
+                <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 6px;">
+                    🌍 Environmental Benefits (UN SDG 12 / 13)
+                </div>
+                <div style="font-size: 13px; color: #334155; line-height: 1.5;">
+                    <div>• <strong>GHG Prevented:</strong> <strong style="color: #15803d;">{{ impact.co2_prevented_kg }} kg CO₂e</strong> emissions avoided</div>
+                    <div>• <strong>Water Conserved:</strong> <strong style="color: #0288d1;">{{ "{:,.0f}".format(impact.water_conserved_liters) }} Liters</strong> of embedded water</div>
+                    <div>• <strong>Landfill Diversion:</strong> <strong style="color: #8b5cf6;">{{ impact.landfill_diverted_kg }} kg</strong> organic matter diverted</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4 Impact Visualizations Grid -->
+    <div class="charts-grid" style="margin-bottom: 16px;">
+        <!-- Chart 1: Baseline vs Current Food Waste -->
+        <div class="card" style="box-shadow: none; border: 1px solid #e2e8f0;">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title" style="font-size: 15px;">📊 Baseline vs. Current Food Waste (%)</h3>
+                    <div class="card-subtitle">Comparing waste percentages by meal session</div>
+                </div>
+                <span class="badge badge-low">Before vs After</span>
+            </div>
+            <div class="chart-container" style="height: 240px;">
+                <canvas id="baselineVsCurrentChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 2: Weekly Food Waste Reduction -->
+        <div class="card" style="box-shadow: none; border: 1px solid #e2e8f0;">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title" style="font-size: 15px;">📅 Weekly Food Saved (kg)</h3>
+                    <div class="card-subtitle">Tracking food waste prevented each week</div>
+                </div>
+                <span class="badge badge-low">Weekly Trend</span>
+            </div>
+            <div class="chart-container" style="height: 240px;">
+                <canvas id="weeklyReductionChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 3: Monthly Reduction Percentage -->
+        <div class="card" style="box-shadow: none; border: 1px solid #e2e8f0;">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title" style="font-size: 15px;">📈 Monthly Reduction % vs Baseline</h3>
+                    <div class="card-subtitle">Progressive improvement across operating months</div>
+                </div>
+                <span class="badge badge-pending">Progress</span>
+            </div>
+            <div class="chart-container" style="height: 240px;">
+                <canvas id="monthlyReductionChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 4: Actual vs Predicted Demand & Surplus Gap -->
+        <div class="card" style="box-shadow: none; border: 1px solid #e2e8f0;">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title" style="font-size: 15px;">🎯 AI Forecast vs. Actual Consumption</h3>
+                    <div class="card-subtitle">Demonstrating how demand accuracy minimizes surplus</div>
+                </div>
+                <span class="badge badge-low">Model Guidance</span>
+            </div>
+            <div class="chart-container" style="height: 240px;">
+                <canvas id="actualVsPredictedChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Insights Callout Box -->
+    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: var(--radius-sm); padding: 12px 16px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <div style="font-size: 13px; color: #334155;">
+                💡 <strong>Key Operational Finding:</strong> {{ insights.prediction_impact_note }}
+            </div>
+            <a href="{{ url_for('main.analytics') }}" style="font-size: 12px; color: var(--primary); font-weight: 600; text-decoration: none;">
+                Explore Full Analytics &rarr;
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 2. CORE KITCHEN OPERATIONS SUMMARY                                        -->
+<!-- ========================================================================= -->
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+    <div>
+        <h3 style="font-size: 16px; color: var(--text-primary); margin: 0; font-weight: 700;">🍳 Kitchen Operations & Daily Activity</h3>
+        <div style="font-size: 12px; color: var(--text-secondary);">Summary across all {{ stats.total_records }} recorded dining sessions</div>
+    </div>
+    <a href="{{ url_for('main.entry') }}" class="btn btn-primary btn-sm">+ Log Meal Record</a>
+</div>
+
 <div class="stat-grid">
     <div class="stat-card">
         <div class="stat-icon icon-blue">🍳</div>
@@ -52,7 +251,7 @@
 </div>
 {% endif %}
 
-<!-- Interactive Chart.js Section -->
+<!-- Core Operations Chart.js Section -->
 <div class="charts-grid">
     <!-- Chart 1: Prepared vs Consumed Trend -->
     <div class="card">
@@ -99,49 +298,61 @@
             <thead>
                 <tr>
                     <th>Date</th>
-                    <th>Meal Session</th>
-                    <th>Menu Served</th>
-                    <th>Attendance</th>
+                    <th>Session</th>
+                    <th>Menu</th>
                     <th>Prepared</th>
-                    <th>Actual Consumed</th>
-                    <th>Actual Waste</th>
+                    <th>Consumed</th>
+                    <th>Wasted</th>
                     <th>Waste %</th>
+                    <th>AI Predicted</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in recent_records %}
                 <tr>
-                    <td><strong>{{ r.record_date.strftime('%d %b %Y') }}</strong> ({{ r.day_of_week }})</td>
+                    <td><strong>{{ r.record_date.strftime('%Y-%m-%d') }}</strong></td>
                     <td>
-                        <span class="badge {% if r.meal_type == 'Breakfast' %}badge-low{% elif r.meal_type == 'Lunch' %}badge-medium{% else %}badge-pending{% endif %}">
+                        <span class="badge {% if r.meal_type == 'Breakfast' %}badge-low{% elif r.meal_type == 'Lunch' %}badge-medium{% else %}badge-high{% endif %}">
                             {{ r.meal_type }}
                         </span>
                     </td>
                     <td>{{ r.menu_name }}</td>
-                    <td>{{ r.attendance }}</td>
                     <td>{{ r.prepared_meals }}</td>
                     <td>
                         {% if r.consumed_meals is not none %}
                             {{ r.consumed_meals }}
                         {% else %}
-                            <span class="badge badge-pending">Ongoing</span>
+                            <span class="badge badge-pending">In Progress</span>
                         {% endif %}
                     </td>
                     <td>
                         {% if r.wasted_meals is not none %}
-                            <strong style="color: {% if r.wasted_meals > 30 %}var(--danger){% else %}var(--text-primary){% endif %};">+{{ r.wasted_meals }}</strong>
+                            <strong style="color: {% if r.wasted_meals > 40 %}var(--danger){% else %}var(--text-primary){% endif %};">
+                                {{ r.wasted_meals }}
+                            </strong>
                         {% else %}
                             <span style="color: var(--text-muted);">&mdash;</span>
                         {% endif %}
                     </td>
                     <td>
                         {% if r.waste_percentage is not none %}
-                            <span class="badge {% if r.waste_percentage <= 10 %}badge-low{% elif r.waste_percentage <= 20 %}badge-medium{% else %}badge-high{% endif %}">
+                            <span class="badge {% if r.waste_percentage > 15 %}badge-high{% elif r.waste_percentage > 8 %}badge-medium{% else %}badge-low{% endif %}">
                                 {{ r.waste_percentage }}%
                             </span>
                         {% else %}
-                            <span class="badge badge-pending">Pending</span>
+                            <span style="color: var(--text-muted);">&mdash;</span>
                         {% endif %}
+                    </td>
+                    <td>
+                        {% if r.predicted_meals %}
+                            <span style="color: var(--primary); font-weight: 600;">{{ r.predicted_meals }}</span>
+                        {% else %}
+                            <span style="color: var(--text-muted); font-size: 11px;">Manual</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('main.edit_record', record_id=r.id) }}" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 3px 8px;">Edit</a>
                     </td>
                 </tr>
                 {% endfor %}
@@ -157,6 +368,85 @@
     </div>
     {% endif %}
 </div>
+
+<!-- ========================================================================= -->
+<!-- BASELINE CONFIGURATION MODAL                                              -->
+<!-- ========================================================================= -->
+<div id="baselineModal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: var(--radius-md); max-width: 500px; width: 90%; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+        <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px;">
+            <h3 style="margin: 0; font-size: 18px; color: #14532d;">⚙️ Configure Baseline & Cost Parameters</h3>
+            <button type="button" onclick="closeBaselineModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">&times;</button>
+        </div>
+
+        <form id="baselineForm" onsubmit="saveBaselineSettings(event)">
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px;">Baseline Cutoff Date</label>
+                <input type="date" id="modalCutoffDate" name="baseline_cutoff_date" value="{{ impact.baseline.cutoff_date }}" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px;" required>
+                <small style="color: #64748b; font-size: 11px;">Records before this date form the historical manual baseline.</small>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px;">Average Food Cost per kg (INR ₹)</label>
+                <input type="number" step="0.5" id="modalFoodCost" name="food_cost_per_kg" value="{{ impact.cost_per_kg }}" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px;" required>
+                <small style="color: #64748b; font-size: 11px;">Used to calculate monetary savings from reduced waste.</small>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 18px;">
+                <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 4px;">Average Weight per Portion (kg)</label>
+                <input type="number" step="0.05" id="modalMealWeight" name="meal_weight_kg" value="{{ impact.meal_weight_kg }}" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px;">
+                <small style="color: #64748b; font-size: 11px;">Standard college mess cooked meal portion (default: 0.45 kg = 450g).</small>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" class="btn btn-secondary" onclick="closeBaselineModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveBaselineBtn">Save Settings</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openBaselineModal() {
+    const m = document.getElementById('baselineModal');
+    if (m) m.style.display = 'flex';
+}
+function closeBaselineModal() {
+    const m = document.getElementById('baselineModal');
+    if (m) m.style.display = 'none';
+}
+function saveBaselineSettings(e) {
+    e.preventDefault();
+    const btn = document.getElementById('saveBaselineBtn');
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+
+    const data = {
+        baseline_cutoff_date: document.getElementById('modalCutoffDate').value,
+        food_cost_per_kg: document.getElementById('modalFoodCost').value,
+        meal_weight_kg: document.getElementById('modalMealWeight').value,
+    };
+
+    fetch('/api/impact/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.status === 'success') {
+            closeBaselineModal();
+            window.location.reload();
+        } else {
+            alert('Error updating settings: ' + res.message);
+            if (btn) { btn.disabled = false; btn.innerText = 'Save Settings'; }
+        }
+    })
+    .catch(err => {
+        alert('Network error: ' + err);
+        if (btn) { btn.disabled = false; btn.innerText = 'Save Settings'; }
+    });
+}
+</script>
 {% endblock %}
 
 {% block scripts %}

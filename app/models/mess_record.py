@@ -159,3 +159,53 @@ class SurplusAdvisory(db.Model):
             "recipient_organization": self.recipient_organization,
             "advisory_notes": self.advisory_notes
         }
+
+
+class SystemSetting(db.Model):
+    """Persistent application settings for baseline configuration, food cost, and factors."""
+    __tablename__ = "system_settings"
+
+    key = db.Column(db.String(50), primary_key=True)
+    value = db.Column(db.String(255), nullable=False)
+    description = db.Column(db.String(255), nullable=True)
+    updated_at = db.Column(db.DateTime, default=get_utc_now, onupdate=get_utc_now)
+
+    @classmethod
+    def get(cls, key: str, default: str = "") -> str:
+        """Retrieves a setting value by key, returning default if absent."""
+        try:
+            setting = cls.query.filter_by(key=key).first()
+            return setting.value if setting else default
+        except Exception:
+            return default
+
+    @classmethod
+    def set(cls, key: str, value: str, description: str = None):
+        """Sets or updates a setting value."""
+        setting = cls.query.filter_by(key=key).first()
+        if not setting:
+            setting = cls(key=key, value=str(value), description=description)
+            db.session.add(setting)
+        else:
+            setting.value = str(value)
+            if description:
+                setting.description = description
+        db.session.commit()
+        return setting
+
+    @classmethod
+    def get_all(cls) -> dict:
+        """Returns all settings as a dictionary."""
+        try:
+            return {s.key: s.value for s in cls.query.all()}
+        except Exception:
+            return {}
+
+    def to_dict(self):
+        return {
+            "key": self.key,
+            "value": self.value,
+            "description": self.description,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None
+        }
+
