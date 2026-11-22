@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}MessMind{% endblock %} - Daily Mess Portal</title>
-    <!-- Stylesheet -->
+    <title>{% block title %}Mess Food Waste AI{% endblock %} - College Mess Management</title>
+    <!-- Modern Stylesheet -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <!-- Chart.js for simple overview chart -->
+    <!-- Chart.js 4.4 CDN for interactive graphs -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -14,38 +14,56 @@
         <!-- Sidebar Navigation -->
         <aside class="sidebar">
             <a href="{{ url_for('main.dashboard') }}" class="sidebar-brand">
-                <div class="brand-icon">🍲</div>
+                <div class="brand-icon">🌱</div>
                 <div class="brand-text">
-                    <h1>MessMind</h1>
-                    <span>Daily Mess Portal</span>
+                    <h1>Food Waste AI</h1>
+                    <span>Mess Analytics</span>
                 </div>
             </a>
 
-            <nav class="sidebar-nav">
-                <div class="nav-section-title">Menu</div>
+            <div class="sidebar-nav">
+                <div class="nav-section-title">Core Operations</div>
                 <a href="{{ url_for('main.dashboard') }}" class="nav-item {% if request.endpoint == 'main.dashboard' %}active{% endif %}">
                     <span class="icon">📊</span>
-                    <span>Summary</span>
+                    <span>Dashboard</span>
                 </a>
                 <a href="{{ url_for('main.entry') }}" class="nav-item {% if request.endpoint == 'main.entry' %}active{% endif %}">
-                    <span class="icon">➕</span>
-                    <span>Add Meal Record</span>
+                    <span class="icon">📝</span>
+                    <span>Daily Data Entry</span>
                 </a>
-                <a href="{{ url_for('main.records') }}" class="nav-item {% if request.endpoint in ['main.records', 'main.edit_record'] %}active{% endif %}">
-                    <span class="icon">📋</span>
-                    <span>Past Records</span>
+                <a href="{{ url_for('main.predict') }}" class="nav-item {% if request.endpoint == 'main.predict' %}active{% endif %}">
+                    <span class="icon">🔮</span>
+                    <span>AI Prediction</span>
                 </a>
-            </nav>
+
+                <div class="nav-section-title" style="margin-top: 14px;">Analytics & Records</div>
+                <a href="{{ url_for('main.analytics') }}" class="nav-item {% if request.endpoint == 'main.analytics' %}active{% endif %}">
+                    <span class="icon">📈</span>
+                    <span>Waste Analytics</span>
+                </a>
+                <a href="{{ url_for('main.records') }}" class="nav-item {% if request.endpoint == 'main.records' %}active{% endif %}">
+                    <span class="icon">🗂️</span>
+                    <span>Historical Records</span>
+                </a>
+
+                <div class="nav-section-title" style="margin-top: 14px;">Sustainability</div>
+                <a href="{{ url_for('main.surplus') }}" class="nav-item {% if request.endpoint == 'main.surplus' %}active{% endif %}">
+                    <span class="icon">🍲</span>
+                    <span>Surplus Advisory</span>
+                </a>
+            </div>
 
             <div class="sidebar-footer">
-                <div style="font-size: 0.8rem; color: var(--text-muted); text-align: center;">
-                    MessMind &bull; Easy Meal Tracking
+                <div class="status-indicator">
+                    <span class="status-dot"></span>
+                    <span>Model Online (v1.0 RF)</span>
+                </div>
+                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px; display: flex; align-items: center; justify-content: space-between;">
+                    <span>DB: <strong>{{ db_info.type|upper }}</strong>{% if db_info.is_fallback %} <span style="color: #f59e0b;">(Dev Fallback)</span>{% endif %}</span>
+                    <a href="{{ url_for('api.health_check') }}" target="_blank" style="color: var(--primary); text-decoration: none; font-size: 0.7rem;">/health</a>
                 </div>
             </div>
         </aside>
-
-        <!-- Mobile Sidebar Backdrop Overlay -->
-        <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
         <!-- Main Workspace Area -->
         <div class="main-wrapper">
@@ -53,14 +71,15 @@
             <header class="topbar">
                 <div class="topbar-left">
                     <button class="menu-toggle-btn" id="sidebarToggleBtn" aria-label="Toggle navigation">☰</button>
-                    <div class="topbar-title">{% block page_title %}Summary{% endblock %}</div>
+                    <div class="topbar-title">{% block page_title %}Dashboard{% endblock %}</div>
                 </div>
                 <div class="topbar-right">
-                    <a href="{{ url_for('main.entry') }}" class="btn btn-primary btn-sm">+ Add<span class="desktop-only"> Meal Record</span></a>
+                    <span class="badge-tag">🌱 Zero Waste Mess</span>
+                    <a href="{{ url_for('main.entry') }}" class="btn btn-primary btn-sm">+ Log Meal</a>
                 </div>
             </header>
 
-            <!-- Page Content -->
+            <!-- Page Content Injection -->
             <main class="page-content">
                 <!-- Flash Notification Container -->
                 <div class="flash-container">
