@@ -27,10 +27,10 @@
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <a href="{{ url_for('main.impact_report') }}" class="btn btn-secondary btn-sm" style="font-size: 12px;">
+            <a href="{{ url_for('main.impact_report', start_date=filter_start if filter_start else None, end_date=filter_end if filter_end else None) }}" class="btn btn-secondary btn-sm" style="font-size: 12px;">
                 📊 View Executive Report
             </a>
-            <a href="{{ url_for('api.export_impact_csv') }}" class="btn btn-secondary btn-sm" style="border-color: var(--primary-border); color: var(--primary-dark); font-size: 12px;">
+            <a href="{{ url_for('api.export_impact_csv', start_date=filter_start if filter_start else None, end_date=filter_end if filter_end else None) }}" class="btn btn-secondary btn-sm" style="border-color: var(--primary-border); color: var(--primary-dark); font-size: 12px;">
                 📥 Export Impact CSV
             </a>
         </div>
@@ -71,9 +71,9 @@
     <div class="stat-card" style="border-top: 3px solid #8b5cf6;">
         <div class="stat-icon" style="background: #ede9fe; color: #7c3aed;">🌱</div>
         <div class="stat-content">
-            <div class="stat-label">CO₂e Emissions Avoided</div>
+            <div class="stat-label">Estimated CO₂e Avoided</div>
             <div class="stat-value" style="color: #6d28d9;">{{ impact.co2_prevented_kg }} kg</div>
-            <div class="stat-hint">{{ "{:,.0f}".format(impact.water_conserved_liters) }} L water conserved</div>
+            <div class="stat-hint">Est. {{ "{:,.0f}".format(impact.water_conserved_liters) }} L water saved</div>
         </div>
     </div>
 </div>
@@ -207,7 +207,7 @@
                 <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
                     <span style="font-size: 24px;">☁️</span>
                     <div>
-                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Greenhouse Gases Prevented</div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Estimated Greenhouse Gases Prevented</div>
                         <div style="font-size: 18px; font-weight: 700; color: #1e293b;">{{ impact.co2_prevented_kg }} kg CO₂e</div>
                         <div style="font-size: 11px; color: #64748b;">Standard factor: 2.5 kg CO₂e per kg food waste (FAO/EPA)</div>
                     </div>
@@ -216,7 +216,7 @@
                 <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
                     <span style="font-size: 24px;">💧</span>
                     <div>
-                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Agricultural Water Conserved</div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Estimated Agricultural Water Conserved</div>
                         <div style="font-size: 18px; font-weight: 700; color: #0288d1;">{{ "{:,.0f}".format(impact.water_conserved_liters) }} Liters</div>
                         <div style="font-size: 11px; color: #64748b;">Standard factor: ~1,000 Liters embedded water per kg food</div>
                     </div>
@@ -225,7 +225,7 @@
                 <div style="display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
                     <span style="font-size: 24px;">🚜</span>
                     <div>
-                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Landfill Solid Waste Diverted</div>
+                        <div style="font-size: 12px; color: #64748b; font-weight: 600;">Estimated Landfill Solid Waste Diverted</div>
                         <div style="font-size: 18px; font-weight: 700; color: #8b5cf6;">{{ impact.landfill_diverted_kg }} kg</div>
                         <div style="font-size: 11px; color: #64748b;">Prevents municipal anaerobic methane generation</div>
                     </div>

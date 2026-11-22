@@ -4,7 +4,8 @@
  */
 
 document.addEventListener("DOMContentLoaded", function () {
-    fetch("/api/analytics-charts")
+    const queryParams = window.location.search || "";
+    fetch("/api/analytics-charts" + queryParams)
         .then((response) => response.json())
         .then((data) => {
             if (!data) return;

@@ -365,8 +365,10 @@ def analytics():
 @main_bp.route("/impact-report")
 def impact_report():
     """Printable and executive view of the Food Waste Impact Audit Report."""
-    summary = ImpactTracker.calculate_summary()
-    charts = ImpactTracker.get_charts_data()
+    start_date = request.args.get("start_date", "").strip() or None
+    end_date = request.args.get("end_date", "").strip() or None
+    summary = ImpactTracker.calculate_summary(start_date_str=start_date, end_date_str=end_date)
+    charts = ImpactTracker.get_charts_data(start_date_str=start_date, end_date_str=end_date)
     insights = ImpactTracker.get_insights()
     now_str = datetime.now().strftime("%d %B %Y, %I:%M %p")
 

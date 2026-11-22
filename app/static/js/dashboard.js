@@ -18,7 +18,8 @@ document.addEventListener("DOMContentLoaded", function () {
         .catch((error) => console.error("Error loading core chart data:", error));
 
     // 2. Fetch Impact & Reduction Visualizations Data
-    fetch("/api/impact/charts")
+    const impactParams = window.location.search || "";
+    fetch("/api/impact/charts" + impactParams)
         .then((response) => response.json())
         .then((res) => {
             if (res && res.status === "success" && res.charts) {

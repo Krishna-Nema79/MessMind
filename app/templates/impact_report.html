@@ -201,9 +201,9 @@
                 <div class="kpi-sub">@ ₹{{ summary.cost_per_kg }}/kg food cost</div>
             </div>
             <div class="kpi-box">
-                <div class="kpi-label">CO₂e Prevented</div>
+                <div class="kpi-label">Est. CO₂e Prevented</div>
                 <div class="kpi-val">{{ summary.co2_prevented_kg }} kg</div>
-                <div class="kpi-sub">{{ "{:,.0f}".format(summary.water_conserved_liters) }} L water saved</div>
+                <div class="kpi-sub">Est. {{ "{:,.0f}".format(summary.water_conserved_liters) }} L water saved</div>
             </div>
         </div>
 
@@ -262,15 +262,15 @@
 
         <!-- Section 2: Financial and Environmental Impact Breakdown -->
         <div class="report-section">
-            <div class="section-heading">2. Financial Savings & Environmental Impact Projection</div>
+            <div class="section-heading">2. Estimated Financial Savings & Environmental Impact Projections</div>
             <table class="data-table">
                 <thead>
                     <tr>
                         <th>Timeframe</th>
                         <th>Food Waste Reduced (kg)</th>
                         <th>Equivalent Meals Saved</th>
-                        <th>Monetary Savings (INR)</th>
-                        <th>GHG Avoided (kg CO₂e)</th>
+                        <th>Estimated Savings (INR)</th>
+                        <th>Est. GHG Avoided (kg CO₂e)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -298,7 +298,7 @@
                     <tr style="background: #f0fdf4;">
                         <td><strong>Annualized Projection</strong></td>
                         <td><strong>{{ "{:,.1f}".format(summary.daily_reduction_kg * 365) }} kg</strong></td>
-                        <td><strong>{{ "{:,}".format(summary.daily_reduction_meals * 365) }} meals</strong></td>
+                        <td><strong>{{ "{:,.0f}".format(summary.daily_reduction_meals * 365) }} meals</strong></td>
                         <td><strong style="color: #15803d;">₹{{ "{:,.2f}".format(summary.annual_projected_savings) }}</strong></td>
                         <td><strong>{{ "{:,.1f}".format(summary.daily_reduction_kg * 365 * summary.co2_factor) }} kg</strong></td>
                     </tr>

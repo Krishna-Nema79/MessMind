@@ -301,5 +301,30 @@ def test_printable_impact_report_page(client, populated_db):
     assert "MessMind Food Waste Audit Report" in html
     assert "PREDICT BETTER. PREPARE SMARTER. WASTE LESS." in html
     assert "Operational Baseline vs. Implementation Period Comparison" in html
-    assert "Financial Savings &amp; Environmental Impact Projection" in html or "Financial Savings & Environmental Impact Projection" in html
+    assert "Financial Savings &amp; Environmental Impact" in html or "Financial Savings & Environmental Impact" in html
     assert "Mess Supervisor / In-Charge" in html
+
+
+def test_charts_and_reports_date_filtering(client, populated_db):
+    # 1. /api/impact/charts with date range
+    res = client.get("/api/impact/charts?start_date=2026-11-01&end_date=2026-11-03")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["status"] == "success"
+    assert "baseline_vs_current" in data["charts"]
+
+    # 2. /api/analytics-charts with date range
+    res2 = client.get("/api/analytics-charts?start_date=2026-11-01&end_date=2026-11-03")
+    assert res2.status_code == 200
+    data2 = res2.get_json()
+    assert "menu_analysis" in data2
+    assert "trend" in data2
+
+    # 3. /impact-report with date range
+    res3 = client.get("/impact-report?start_date=2026-11-01&end_date=2026-11-03")
+    assert res3.status_code == 200
+
+    # 4. /api/export-impact-report with date range
+    res4 = client.get("/api/export-impact-report?start_date=2026-11-01&end_date=2026-11-03")
+    assert res4.status_code == 200
+    assert "text/csv" in res4.content_type

@@ -117,15 +117,40 @@ def chart_data():
 def analytics_charts():
     """
     Returns aggregated data for analytics visualizations based on verified completed meals.
+    Supports optional date filtering via start_date and end_date query parameters.
     """
+    start_date_str = request.args.get("start_date", "").strip() or None
+    end_date_str = request.args.get("end_date", "").strip() or None
+
+    start_dt = None
+    end_dt = None
+    if start_date_str:
+        try:
+            start_dt = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+    if end_date_str:
+        try:
+            end_dt = datetime.strptime(end_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+
     # 1. Menu-wise average waste ranking (Top 8 menus)
-    menu_stats = (
+    menu_q = (
         db.session.query(
             MessRecord.menu_name,
             func.avg(MessRecord.wasted_meals).label("avg_waste"),
             func.count(MessRecord.id).label("occurrences")
         )
         .filter(MessRecord.wasted_meals.isnot(None))
+    )
+    if start_dt:
+        menu_q = menu_q.filter(MessRecord.record_date >= start_dt)
+    if end_dt:
+        menu_q = menu_q.filter(MessRecord.record_date <= end_dt)
+
+    menu_stats = (
+        menu_q
         .group_by(MessRecord.menu_name)
         .order_by(func.avg(MessRecord.wasted_meals).desc())
         .limit(8)
@@ -136,12 +161,20 @@ def analytics_charts():
     avg_wastes = [round(float(m[1]), 1) for m in menu_stats]
 
     # 2. Waste by meal session (Breakfast vs Lunch vs Dinner)
-    session_stats = (
+    session_q = (
         db.session.query(
             MessRecord.meal_type,
             func.sum(MessRecord.wasted_meals).label("session_waste")
         )
         .filter(MessRecord.wasted_meals.isnot(None))
+    )
+    if start_dt:
+        session_q = session_q.filter(MessRecord.record_date >= start_dt)
+    if end_dt:
+        session_q = session_q.filter(MessRecord.record_date <= end_dt)
+
+    session_stats = (
+        session_q
         .group_by(MessRecord.meal_type)
         .all()
     )
@@ -149,16 +182,22 @@ def analytics_charts():
     session_labels = [s[0] for s in session_stats]
     session_values = [int(s[1] or 0) for s in session_stats]
 
-    # 3. Last 30 completed records waste trend
-    recent_30 = (
-        MessRecord.query.filter(MessRecord.wasted_meals.isnot(None))
+    # 3. Waste trend records
+    trend_q = MessRecord.query.filter(MessRecord.wasted_meals.isnot(None))
+    if start_dt:
+        trend_q = trend_q.filter(MessRecord.record_date >= start_dt)
+    if end_dt:
+        trend_q = trend_q.filter(MessRecord.record_date <= end_dt)
+
+    recent_records = (
+        trend_q
         .order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
         .limit(30)
         .all()
     )
-    recent_30 = list(reversed(recent_30))
-    trend_dates = [f"{r.record_date.strftime('%d %b')}" for r in recent_30]
-    trend_wastes = [r.wasted_meals for r in recent_30]
+    recent_records = list(reversed(recent_records))
+    trend_dates = [f"{r.record_date.strftime('%d %b')}" for r in recent_records]
+    trend_wastes = [r.wasted_meals for r in recent_records]
 
     return jsonify({
         "menu_analysis": {
@@ -279,8 +318,10 @@ def impact_summary():
 @api_bp.route("/impact/charts")
 def impact_charts():
     """Returns Chart.js dataset objects for Impact Visualizations."""
+    start_date = request.args.get("start_date", "").strip() or None
+    end_date = request.args.get("end_date", "").strip() or None
     try:
-        charts_data = ImpactTracker.get_charts_data()
+        charts_data = ImpactTracker.get_charts_data(start_date_str=start_date, end_date_str=end_date)
         return jsonify({
             "status": "success",
             "charts": charts_data
@@ -336,8 +377,10 @@ def impact_settings():
 @api_bp.route("/export-impact-report")
 def export_impact_csv():
     """Exports comprehensive food waste reduction and impact audit report as CSV."""
-    summary = ImpactTracker.calculate_summary()
-    charts = ImpactTracker.get_charts_data()
+    start_date = request.args.get("start_date", "").strip() or None
+    end_date = request.args.get("end_date", "").strip() or None
+    summary = ImpactTracker.calculate_summary(start_date_str=start_date, end_date_str=end_date)
+    charts = ImpactTracker.get_charts_data(start_date_str=start_date, end_date_str=end_date)
     insights = ImpactTracker.get_insights()
 
     output = io.StringIO()
