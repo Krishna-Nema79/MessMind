@@ -311,28 +311,28 @@ function renderActualVsPredictedChart(data) {
                 {
                     label: "Prepared Meals",
                     data: data.prepared_meals,
-                    borderColor: "#94a3b8",
-                    backgroundColor: "rgba(148, 163, 184, 0.1)",
-                    borderWidth: 1.5,
-                    borderDash: [4, 4],
-                    pointRadius: 2,
-                },
-                {
-                    label: "AI Predicted Demand",
-                    data: data.ai_predicted,
-                    borderColor: "#3b82f6",
-                    backgroundColor: "transparent",
+                    borderColor: "#0288d1",
+                    backgroundColor: "rgba(2, 136, 209, 0.1)",
                     borderWidth: 2,
                     pointRadius: 3,
                 },
                 {
                     label: "Actual Consumed",
-                    data: data.actual_consumed,
-                    borderColor: "#10b981",
-                    backgroundColor: "rgba(16, 185, 129, 0.1)",
+                    data: data.consumed_meals,
+                    borderColor: "#16a34a",
+                    backgroundColor: "rgba(22, 163, 74, 0.15)",
                     borderWidth: 2,
                     fill: true,
                     pointRadius: 3,
+                },
+                {
+                    label: "Unconsumed Waste",
+                    data: data.wasted_meals,
+                    borderColor: "#ea580c",
+                    backgroundColor: "transparent",
+                    borderWidth: 1.5,
+                    borderDash: [4, 4],
+                    pointRadius: 2,
                 },
             ],
         },
@@ -346,7 +346,7 @@ function renderActualVsPredictedChart(data) {
                         afterLabel: function (context) {
                             const idx = context.dataIndex;
                             const w = data.wasted_meals[idx];
-                            return `Unconsumed Surplus: ${w} meals`;
+                            return `Unconsumed Waste: ${w} meals`;
                         }
                     }
                 }

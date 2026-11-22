@@ -1,6 +1,6 @@
 """
 =============================================================================
-AI-POWERED FOOD WASTE PREDICTION SYSTEM
+MESSMIND - DAILY MESS MEAL LOGGING & FOOD WASTE REDUCTION TRACKING SYSTEM
 Module: app/config.py
 Description: Dynamic Dual-Database Configuration (MySQL Primary + SQLite Fallback).
 Supports URL-encoded credentials (urllib.parse.quote_plus), DATABASE_URL overrides,
@@ -110,11 +110,6 @@ class Config:
         }
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-
-    # Machine learning model paths
-    ML_MODEL_PATH = BASE_DIR / "ml_engine" / "saved_models" / "random_forest_model.joblib"
-    PREPROCESSOR_PATH = BASE_DIR / "ml_engine" / "saved_models" / "preprocessor.joblib"
-    METRICS_PATH = BASE_DIR / "ml_engine" / "saved_models" / "model_metrics.json"
 
     @classmethod
     def get_masked_uri(cls, uri: str = None) -> str:

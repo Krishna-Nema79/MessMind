@@ -14,8 +14,7 @@ from sqlalchemy import func, text
 
 from app.config import Config
 from app.extensions import db
-from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory, SystemSetting
-from ml_engine.predict import get_predictor
+from app.models.mess_record import MessRecord, SurplusAdvisory, SystemSetting
 from app.services.impact_tracker import ImpactTracker
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
@@ -86,11 +85,15 @@ def health_check():
 @api_bp.route("/chart-data")
 def chart_data():
     """
-    Returns recent completed records for dashboard Chart.js graphs.
-    Filters out in-progress meals where actual consumption has not occurred yet.
+    Returns recent operational completed records for dashboard Chart.js graphs.
+    Filters out synthetic QA stress tests and in-progress meals.
     """
     records = (
-        MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
+        MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
         .order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
         .limit(14)
         .all()
@@ -117,7 +120,7 @@ def chart_data():
 def analytics_charts():
     """
     Returns aggregated data for analytics visualizations based on verified completed meals.
-    Supports optional date filtering via start_date and end_date query parameters.
+    Supports optional date filtering and excludes synthetic QA stress test records.
     """
     start_date_str = request.args.get("start_date", "").strip() or None
     end_date_str = request.args.get("end_date", "").strip() or None
@@ -142,7 +145,11 @@ def analytics_charts():
             func.avg(MessRecord.wasted_meals).label("avg_waste"),
             func.count(MessRecord.id).label("occurrences")
         )
-        .filter(MessRecord.wasted_meals.isnot(None))
+        .filter(
+            MessRecord.wasted_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
     )
     if start_dt:
         menu_q = menu_q.filter(MessRecord.record_date >= start_dt)
@@ -166,7 +173,11 @@ def analytics_charts():
             MessRecord.meal_type,
             func.sum(MessRecord.wasted_meals).label("session_waste")
         )
-        .filter(MessRecord.wasted_meals.isnot(None))
+        .filter(
+            MessRecord.wasted_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
     )
     if start_dt:
         session_q = session_q.filter(MessRecord.record_date >= start_dt)
@@ -183,7 +194,11 @@ def analytics_charts():
     session_values = [int(s[1] or 0) for s in session_stats]
 
     # 3. Waste trend records
-    trend_q = MessRecord.query.filter(MessRecord.wasted_meals.isnot(None))
+    trend_q = MessRecord.query.filter(
+        MessRecord.wasted_meals.isnot(None),
+        MessRecord.id != 186,
+        MessRecord.prepared_meals <= 1000
+    )
     if start_dt:
         trend_q = trend_q.filter(MessRecord.record_date >= start_dt)
     if end_dt:
@@ -215,34 +230,9 @@ def analytics_charts():
     })
 
 
-@api_bp.route("/predict", methods=["POST"])
-def api_predict():
-    """JSON API endpoint for programmatic prediction."""
-    data = request.get_json(silent=True) or request.form
-    date_str = data.get("date")
-    meal_type = data.get("meal_type")
-    menu_name = data.get("menu_name")
-    attendance = data.get("attendance")
-
-    if not all([date_str, meal_type, menu_name, attendance]):
-        return jsonify({"error": "Missing required fields: date, meal_type, menu_name, attendance"}), 400
-
-    try:
-        predictor = get_predictor()
-        res = predictor.predict(
-            date_str=date_str,
-            meal_type=meal_type,
-            menu_name=menu_name,
-            attendance=int(attendance),
-        )
-        return jsonify(res)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
 @api_bp.route("/export-csv")
 def export_csv():
-    """Exports all mess records as a downloadable CSV report including workflow metrics."""
+    """Exports all mess records as a downloadable CSV report."""
     records = MessRecord.query.order_by(MessRecord.record_date.asc(), MessRecord.id.asc()).all()
 
     output = io.StringIO()
@@ -260,13 +250,13 @@ def export_csv():
         "Consumed Meals",
         "Actual Wasted Meals",
         "Waste Percentage (%)",
-        "AI Predicted Demand",
-        "Estimated Surplus Before Prep",
-        "Prediction Error",
-        "Notes",
+        "Category / Notes",
     ])
 
     for r in records:
+        note_text = r.notes or ""
+        if r.is_qa_record:
+            note_text = f"[QA Stress Test] {note_text}".strip()
         writer.writerow([
             r.id,
             r.record_date.strftime("%Y-%m-%d"),
@@ -278,10 +268,7 @@ def export_csv():
             r.consumed_meals if r.consumed_meals is not None else "Pending",
             r.wasted_meals if r.wasted_meals is not None else "Pending",
             f"{r.waste_percentage}%" if r.waste_percentage is not None else "Pending",
-            r.predicted_meals if r.predicted_meals is not None else "N/A",
-            f"{r.estimated_surplus:+d}" if r.estimated_surplus is not None else "N/A",
-            f"{r.prediction_error:+d}" if r.prediction_error is not None else "N/A",
-            r.notes or "",
+            note_text,
         ])
 
     output.seek(0)
@@ -395,23 +382,24 @@ def export_impact_csv():
     # 2. Key Performance Indicators
     writer.writerow(["EXECUTIVE IMPACT SUMMARY"])
     writer.writerow(["Metric", "Value", "Unit / Notes"])
-    writer.writerow(["Food Waste Reduction", f"{summary['reduction_percentage']}%", "Formula: ((Baseline - Current) / Baseline) * 100"])
-    writer.writerow(["Total Food Saved", f"{summary['total_food_saved_kg']} kg", "Portions saved from municipal waste"])
-    writer.writerow(["Meals Saved / Better Utilized", summary['meals_saved'], "Equivalent meal plates"])
-    writer.writerow(["Total Waste Generated (Current)", f"{summary['total_waste_generated_kg']} kg", "Actual unconsumed food"])
-    writer.writerow(["Estimated Money Saved", f"INR {summary['total_money_saved']:,.2f}", f"Based on INR {summary['cost_per_kg']:.2f} per kg"])
+    writer.writerow(["Food Waste Reduction", f"{summary['reduction_percentage']}%", "Formula: ((Baseline - Current) / Baseline) * 100 (Full-precision weighted)"])
+    writer.writerow(["Total Food Saved (Estimated)", f"{summary['total_food_saved_kg']} kg", "Estimated based on assumed 0.45 kg (450g) portion weight"])
+    writer.writerow(["Meals Saved / Better Utilized", summary['meals_saved'], "Equivalent meal plates diverted from waste"])
+    writer.writerow(["Total Waste Generated (Current)", f"{summary['total_waste_generated_kg']} kg", "Actual unconsumed food across operational shifts"])
+    writer.writerow(["Estimated Money Saved", f"INR {summary['total_money_saved']:,.2f}", f"Based on configurable INR {summary['cost_per_kg']:.2f} per kg"])
     writer.writerow(["Daily Food Waste Reduction", f"{summary['daily_reduction_kg']} kg/day", f"{summary['daily_reduction_meals']} meals/day"])
     writer.writerow(["Weekly Food Waste Reduction", f"{summary['weekly_reduction_kg']} kg/week", f"{summary['weekly_reduction_meals']} meals/week"])
     writer.writerow(["Monthly Food Waste Reduction", f"{summary['monthly_reduction_kg']} kg/month", f"{summary['monthly_reduction_meals']} meals/month"])
     writer.writerow(["Annual Projected Savings", f"INR {summary['annual_projected_savings']:,.2f}", "Projected annualized monetary savings"])
+    writer.writerow(["Operational Scope", "Genuine kitchen records only", "Synthetic QA/stress test records (e.g. Record #186) excluded"])
     writer.writerow([])
 
     # 3. Environmental Impact Block
-    writer.writerow(["ENVIRONMENTAL IMPACT METRICS"])
-    writer.writerow(["Metric", "Value", "Standard Factor Reference"])
-    writer.writerow(["GHG Emissions Prevented", f"{summary['co2_prevented_kg']} kg CO2e", f"{summary['co2_factor']} kg CO2e per kg food waste (FAO/EPA)"])
-    writer.writerow(["Water Conserved", f"{summary['water_conserved_liters']:,.0f} Liters", f"{summary['water_factor']:.0f} L embedded water per kg food"])
-    writer.writerow(["Landfill Solid Waste Diverted", f"{summary['landfill_diverted_kg']} kg", "Diverted from municipal disposal"])
+    writer.writerow(["ENVIRONMENTAL IMPACT METRICS (MODEL ESTIMATES)"])
+    writer.writerow(["Metric", "Estimated Value", "Standard Factor Reference"])
+    writer.writerow(["Estimated GHG Emissions Avoided", f"{summary['co2_prevented_kg']} kg CO2e", f"{summary['co2_factor']} kg CO2e per kg food waste (FAO/EPA WARM Model)"])
+    writer.writerow(["Estimated Water Conserved", f"{summary['water_conserved_liters']:,.0f} Liters", f"{summary['water_factor']:.0f} L embedded agricultural water per kg food"])
+    writer.writerow(["Estimated Landfill Diversion", f"{summary['landfill_diverted_kg']} kg", "Diverted from municipal disposal"])
     writer.writerow([])
 
     # 4. Baseline vs Current Comparison

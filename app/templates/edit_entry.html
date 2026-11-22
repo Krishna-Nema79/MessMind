@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Edit Record #{{ record.id }} - Food Waste AI{% endblock %}
+{% block title %}Edit Record #{{ record.id }} - MessMind{% endblock %}
 {% block page_title %}Edit Mess Record #{{ record.id }}{% endblock %}
 
 {% block content %}
@@ -13,22 +13,8 @@
         <a href="{{ url_for('main.records') }}" class="btn btn-secondary btn-sm">&larr; Back to Records</a>
     </div>
 
-    {% if record.predicted_meals %}
-    <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between;">
-        <div>
-            <strong style="color: var(--primary-dark); font-size: 13px;">🔮 AI Forecast Linkage:</strong>
-            <span style="font-size: 13px; color: var(--text-secondary); margin-left: 6px;">
-                Predicted Demand: <strong>{{ record.predicted_meals }} meals</strong> &bull;
-                Estimated Planned Surplus: <strong>{% if record.estimated_surplus is not none %}{% if record.estimated_surplus > 0 %}+{% endif %}{{ record.estimated_surplus }}{% else %}N/A{% endif %} meals</strong>
-            </span>
-        </div>
-        <span class="badge badge-low">Model Linked</span>
-    </div>
-    {% endif %}
-
     <form method="POST" action="{{ url_for('main.edit_record', record_id=record.id) }}" id="editForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="predicted_meals" value="{{ record.predicted_meals or '' }}">
 
         <div class="form-grid">
             <!-- Date -->
@@ -69,7 +55,7 @@
             <div class="form-group">
                 <label class="form-label" for="consumed_meals">Actual Consumed Meals</label>
                 <input type="number" class="form-control" id="consumed_meals" name="consumed_meals" value="{{ record.consumed_meals if record.consumed_meals is not none else '' }}" placeholder="Enter when dining completes" min="0">
-                <span class="form-hint">Filling this updates actual food waste and prediction error</span>
+                <span class="form-hint">Filling this calculates actual unconsumed food waste</span>
             </div>
         </div>
 

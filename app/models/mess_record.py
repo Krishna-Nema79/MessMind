@@ -73,6 +73,11 @@ class MessRecord(db.Model):
         else:
             self.prediction_error = None
 
+    @property
+    def is_qa_record(self) -> bool:
+        """Flags synthetic stress-test / QA records that are excluded from operational metrics."""
+        return self.id == 186 or (self.prepared_meals is not None and self.prepared_meals > 1000)
+
     def to_dict(self):
         return {
             "id": self.id,

@@ -27,9 +27,6 @@ class TestDBConfig:
     ACTIVE_DB_TYPE = "sqlite"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-    ML_MODEL_PATH = Config.ML_MODEL_PATH
-    PREPROCESSOR_PATH = Config.PREPROCESSOR_PATH
-    METRICS_PATH = Config.METRICS_PATH
 
 
 @pytest.fixture

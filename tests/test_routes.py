@@ -27,9 +27,6 @@ class TestRoutesConfig:
     ACTIVE_DB_TYPE = "sqlite"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-    ML_MODEL_PATH = Config.ML_MODEL_PATH
-    PREPROCESSOR_PATH = Config.PREPROCESSOR_PATH
-    METRICS_PATH = Config.METRICS_PATH
 
 
 @pytest.fixture
@@ -155,24 +152,11 @@ def test_edit_record_get_and_post(client):
     assert updated_rec.wasted_meals == 40
 
 
-def test_predict_page_get_and_post(client):
-    # GET
+def test_predict_page_redirects_to_dashboard(client):
+    """Verify that obsolete /predict route cleanly redirects to /dashboard with notification."""
     res_get = client.get("/predict")
-    assert res_get.status_code == 200
-    assert b"AI Meal Demand Predictor" in res_get.data
-
-    # POST prediction
-    pred_data = {
-        "pred_date": "2026-11-20",
-        "pred_meal": "Lunch",
-        "pred_menu": "Veg Biryani & Mirchi Ka Salan",
-        "pred_attendance": "500",
-    }
-    res_post = client.post("/predict", data=pred_data)
-    assert res_post.status_code == 200
-    assert b"Predicted Consumption" in res_post.data
-    assert b"Recommended Preparation" in res_post.data
-    assert b"Estimated Demand Range" in res_post.data
+    assert res_get.status_code == 302
+    assert "/dashboard" in res_get.headers["Location"]
 
 
 def test_analytics_page(client):
@@ -264,9 +248,6 @@ def test_mysql_unreachable_fails_when_fallback_disabled():
         ACTIVE_DB_TYPE = "mysql"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
-        ML_MODEL_PATH = None
-        PREPROCESSOR_PATH = None
-        METRICS_PATH = None
 
     with pytest.raises(RuntimeError) as exc_info:
         create_app(FakeMySQLStrictConfig)
@@ -286,9 +267,6 @@ def test_mysql_unreachable_controlled_fallback_in_development():
         ACTIVE_DB_TYPE = "mysql"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
-        ML_MODEL_PATH = None
-        PREPROCESSOR_PATH = None
-        METRICS_PATH = None
 
     fallback_app = create_app(FakeMySQLControlledFallbackConfig)
     assert fallback_app.config["ACTIVE_DB_TYPE"] == "sqlite"
@@ -314,9 +292,6 @@ def test_mysql_unreachable_in_production_never_falls_back():
         ACTIVE_DB_TYPE = "mysql"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
-        ML_MODEL_PATH = None
-        PREPROCESSOR_PATH = None
-        METRICS_PATH = None
 
     with pytest.raises(RuntimeError) as exc_info:
         create_app(FakeMySQLProductionConfig)
@@ -342,9 +317,6 @@ def test_records_persist_across_app_restart():
         ACTIVE_DB_TYPE = "sqlite"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-        ML_MODEL_PATH = Config.ML_MODEL_PATH
-        PREPROCESSOR_PATH = Config.PREPROCESSOR_PATH
-        METRICS_PATH = Config.METRICS_PATH
 
     # App instance 1: insert records
     app1 = create_app(PersistentTestConfig)
@@ -388,42 +360,22 @@ def test_records_persist_across_app_restart():
 # PHASE 4 COMPLETE WORKFLOW INTEGRATION TESTS
 # =============================================================================
 
-def test_complete_phase4_end_to_end_workflow(client):
+def test_complete_meal_logging_workflow(client):
     """
-    Verifies the complete 10-step workflow:
+    Verifies the end-to-end operational meal logging workflow:
     1. Dashboard opens.
-    2-6. Prediction generated and displayed.
-    7-8. Planned prep and actual consumption recorded, calculating:
+    2. Planned prep and actual consumption recorded at /entry:
          - Actual Food Waste = Prepared - Consumed
-         - Estimated Planned Surplus = Prepared - Predicted
-         - Prediction Error = Consumed - Predicted
-    9. Database saves both record and prediction log.
-    10. Dashboard and analytics update.
+         - Waste Percentage = (Waste / Prepared) * 100
+    3. Database saves record accurately.
+    4. Dashboard and analytics update.
     """
     # Step 1: Open Dashboard
     res_dash = client.get("/dashboard")
     assert res_dash.status_code == 200
 
-    # Steps 2-5: Generate AI Prediction
-    pred_payload = {
-        "pred_date": "2026-11-25",
-        "pred_meal": "Lunch",
-        "pred_attendance": "500",
-        "pred_menu": "Veg Biryani & Mirchi Ka Salan",
-    }
-    res_pred = client.post("/predict", data=pred_payload)
-    assert res_pred.status_code == 200
-    assert b"AI Analysis Complete" in res_pred.data
-    assert b"Recommended Preparation" in res_pred.data
-
-    # Step 6: Verify prediction was saved in prediction_logs
-    latest_log = PredictionLog.query.filter_by(menu_name="Veg Biryani & Mirchi Ka Salan").order_by(PredictionLog.id.desc()).first()
-    assert latest_log is not None
-    predicted_val = latest_log.predicted_meals
-    assert predicted_val > 0
-
-    # Steps 7-9: Daily Data Entry after meal dining completes
-    # Planned prep = 470, actual consumed = 450, predicted demand = predicted_val
+    # Step 2: Daily Data Entry after meal dining completes
+    # Planned prep = 470, actual consumed = 450
     entry_payload = {
         "record_date": "2026-11-25",
         "meal_type": "Lunch",
@@ -431,28 +383,23 @@ def test_complete_phase4_end_to_end_workflow(client):
         "menu_name": "Veg Biryani & Mirchi Ka Salan",
         "prepared_meals": "470",
         "consumed_meals": "450",
-        "predicted_meals": str(predicted_val),
-        "notes": "Phase 4 End-to-end integration test record",
+        "notes": "Operational meal logging end-to-end test record",
     }
     res_entry = client.post("/entry", data=entry_payload, follow_redirects=True)
     assert res_entry.status_code == 200
     assert b"Mess log for Veg Biryani" in res_entry.data or b"flagged for safety review" in res_entry.data
 
-    # Step 8 Verification: Check the calculations in saved database record
-    saved_rec = MessRecord.query.filter_by(notes="Phase 4 End-to-end integration test record").first()
+    # Step 3: Check calculations in saved database record
+    saved_rec = MessRecord.query.filter_by(notes="Operational meal logging end-to-end test record").first()
     assert saved_rec is not None
-    # 1. Actual food waste = Prepared meals - Consumed meals
+    # Actual food waste = Prepared meals - Consumed meals
     assert saved_rec.wasted_meals == (470 - 450)  # 20 meals
     assert saved_rec.waste_percentage == round((20 / 470) * 100, 2)
-    # 2. Estimated surplus before prep = Prepared meals planned - Predicted demand
-    assert saved_rec.estimated_surplus == (470 - predicted_val)
-    # 3. Prediction error = Actual consumption - Predicted consumption
-    assert saved_rec.prediction_error == (450 - predicted_val)
 
-    # Step 10: Dashboard updates with the saved record
+    # Step 4: Dashboard updates with the saved record
     res_updated_dash = client.get("/dashboard")
     assert res_updated_dash.status_code == 200
-    assert b"Phase 4 End-to-end" in res_updated_dash.data or b"Veg Biryani" in res_updated_dash.data
+    assert b"Veg Biryani" in res_updated_dash.data
 
 
 def test_in_progress_meal_workflow_no_premature_waste(client):
@@ -460,7 +407,6 @@ def test_in_progress_meal_workflow_no_premature_waste(client):
     Verifies that if actual consumption is not yet known:
     - Consumed meals is None.
     - Actual waste is NOT calculated prematurely.
-    - Planned surplus before preparation is still calculated if prediction was linked.
     - Operator later edits the record to log actual consumption, triggering waste calculation.
     """
     # 1. Save meal while cooking is done but dining is ongoing (no consumed meals)
@@ -471,7 +417,6 @@ def test_in_progress_meal_workflow_no_premature_waste(client):
         "menu_name": "Dal Makhani & Roti/Rice",
         "prepared_meals": "420",
         "consumed_meals": "",  # Empty: dining in progress!
-        "predicted_meals": "395",
         "notes": "Ongoing dining test",
     }
     res_save = client.post("/entry", data=ongoing_payload, follow_redirects=True)
@@ -483,8 +428,6 @@ def test_in_progress_meal_workflow_no_premature_waste(client):
     assert rec.consumed_meals is None
     assert rec.wasted_meals is None  # MUST NOT compute waste before consumption!
     assert rec.waste_percentage is None
-    assert rec.estimated_surplus == (420 - 395)  # 25 meals planned safety cushion
-    assert rec.prediction_error is None  # Error cannot be known before consumption
 
     # 2. Dining completes: operator edits record to log 405 consumed meals
     edit_payload = {
@@ -494,7 +437,6 @@ def test_in_progress_meal_workflow_no_premature_waste(client):
         "menu_name": "Dal Makhani & Roti/Rice",
         "prepared_meals": "420",
         "consumed_meals": "405",  # Entered after dining
-        "predicted_meals": "395",
         "notes": "Completed dining test",
     }
     res_edit = client.post(f"/records/edit/{rec.id}", data=edit_payload, follow_redirects=True)
@@ -504,8 +446,6 @@ def test_in_progress_meal_workflow_no_premature_waste(client):
     assert updated.consumed_meals == 405
     assert updated.wasted_meals == (420 - 405)  # 15 meals actual waste
     assert updated.waste_percentage == round((15 / 420) * 100, 2)
-    assert updated.estimated_surplus == (420 - 395)  # 25 meals
-    assert updated.prediction_error == (405 - 395)  # +10 meals error
 
 
 def test_empty_state_handling():
@@ -520,9 +460,6 @@ def test_empty_state_handling():
         ACTIVE_DB_TYPE = "sqlite"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-        ML_MODEL_PATH = None
-        PREPROCESSOR_PATH = None
-        METRICS_PATH = None
 
     empty_app = create_app(EmptyDBConfig)
     empty_app.config["TESTING"] = True

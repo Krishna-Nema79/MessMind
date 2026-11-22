@@ -55,9 +55,9 @@
         <div class="stat-card" style="border-top: 3px solid #0288d1; background: #ffffff;">
             <div class="stat-icon icon-blue">🥦</div>
             <div class="stat-content">
-                <div class="stat-label">Total Food Saved</div>
+                <div class="stat-label">Total Food Saved (Estimated)</div>
                 <div class="stat-value" style="color: #0369a1; font-size: 26px;">{{ "{:,}".format(impact.total_food_saved_kg) }} <span style="font-size: 14px; font-weight: normal;">kg</span></div>
-                <div class="stat-hint">Saved from municipal disposal</div>
+                <div class="stat-hint">*Assumes 0.45 kg (450g) per portion</div>
             </div>
         </div>
 
@@ -87,7 +87,7 @@
             <div class="stat-content">
                 <div class="stat-label">Meals Preserved</div>
                 <div class="stat-value" style="color: #6d28d9; font-size: 26px;">{{ "{:,}".format(impact.meals_saved) }}</div>
-                <div class="stat-hint">Saved through demand accuracy</div>
+                <div class="stat-hint">Portions diverted from waste</div>
             </div>
         </div>
     </div>
@@ -165,14 +165,14 @@
             </div>
         </div>
 
-        <!-- Chart 4: Actual vs Predicted Demand & Surplus Gap -->
+        <!-- Chart 4: Prepared vs Consumed Trend -->
         <div class="card" style="box-shadow: none; border: 1px solid #e2e8f0;">
             <div class="card-header">
                 <div>
-                    <h3 class="card-title" style="font-size: 15px;">🎯 AI Forecast vs. Actual Consumption</h3>
-                    <div class="card-subtitle">Demonstrating how demand accuracy minimizes surplus</div>
+                    <h3 class="card-title" style="font-size: 15px;">🍽️ Prepared vs. Consumed Meals</h3>
+                    <div class="card-subtitle">Tracking kitchen cooking volumes against actual dining demand</div>
                 </div>
-                <span class="badge badge-low">Model Guidance</span>
+                <span class="badge badge-low">Daily Tracking</span>
             </div>
             <div class="chart-container" style="height: 240px;">
                 <canvas id="actualVsPredictedChart"></canvas>
@@ -184,7 +184,7 @@
     <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: var(--radius-sm); padding: 12px 16px;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
             <div style="font-size: 13px; color: #334155;">
-                💡 <strong>Key Operational Finding:</strong> {{ insights.prediction_impact_note }}
+                💡 <strong>Portion Control Consistency:</strong> {{ insights.portioning_impact_note if insights.portioning_impact_note else insights.prediction_impact_note }}
             </div>
             <a href="{{ url_for('main.analytics') }}" style="font-size: 12px; color: var(--primary); font-weight: 600; text-decoration: none;">
                 Explore Full Analytics &rarr;

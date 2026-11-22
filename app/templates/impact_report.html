@@ -305,7 +305,7 @@
                 </tbody>
             </table>
             <div style="font-size: 11px; color: #64748b; margin-top: 8px;">
-                * Conversion standard: ₹{{ summary.cost_per_kg }}/kg food preparation cost, 0.45 kg/portion, 2.5 kg CO₂e greenhouse gas avoided per kg food saved (FAO/EPA WARM model), and 1,000 Liters embedded water conserved per kg food waste avoided.
+                * Conversion standard: ₹{{ summary.cost_per_kg }}/kg food preparation cost, an assumed 0.45 kg (450g) portion weight per plated meal (used as an estimation factor), 2.5 kg CO₂e greenhouse gas avoided per kg food saved (FAO/EPA WARM model estimate), and 1,000 Liters embedded water conserved per kg food waste avoided. All figures are estimates. Synthetic QA stress-test records (including Record #186) are excluded from operational impact calculations.
             </div>
         </div>
 
@@ -315,7 +315,7 @@
             <div style="font-size: 13px; line-height: 1.6; color: #334155; margin-bottom: 16px;">
                 <p>• <strong>High-Waste Session:</strong> <strong>{{ insights.highest_waste_meal }}</strong> accounts for the largest proportion ({{ insights.highest_waste_meal_share }}%) of cumulative discarded food portions.</p>
                 <p>• <strong>Peak Waste Day:</strong> <strong>{{ insights.highest_waste_day }}</strong> displays an average waste rate of {{ insights.highest_waste_day_rate }}%, primarily caused by student weekend travel.</p>
-                <p>• <strong>AI Predictive Guidance:</strong> {{ insights.prediction_impact_note }}</p>
+                <p>• <strong>Portion Planning Consistency:</strong> {{ insights.portioning_impact_note }}</p>
             </div>
 
             <table class="data-table">

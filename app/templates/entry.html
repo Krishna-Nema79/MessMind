@@ -13,27 +13,8 @@
         <button type="button" class="btn btn-secondary btn-sm" id="fillSampleBtn">⚡ Fill Demo Values</button>
     </div>
 
-    <!-- AI Prediction Linkage Banner (Displayed when pre-filled from /predict) -->
-    {% if prefill_pred %}
-    <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: var(--radius-sm); padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <div style="display: flex; align-items: center; gap: 12px;">
-            <span style="font-size: 24px;">🔮</span>
-            <div>
-                <strong style="color: var(--primary-dark); font-size: 14px;">Pre-filled from AI Meal Demand Forecast</strong>
-                <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
-                    Predicted Demand: <strong style="color: var(--primary);">{{ prefill_pred }} meals</strong> &bull;
-                    Recommended Preparation: <strong style="color: var(--text-primary);">{{ prefill_prep }} meals</strong> (Includes 5% safety buffer)
-                </div>
-            </div>
-        </div>
-        <span class="badge badge-low">Forecast Linked</span>
-    </div>
-    {% endif %}
-
     <form method="POST" action="{{ url_for('main.entry') }}" id="entryForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <!-- Hidden input storing AI Predicted Demand if available -->
-        <input type="hidden" id="predicted_meals" name="predicted_meals" value="{{ prefill_pred or '' }}">
 
         <div class="form-grid">
             <!-- Date -->
@@ -93,31 +74,19 @@
             </div>
         </div>
 
-        <!-- Live Workflow Calculations Preview Card -->
+        <!-- Live Waste Calculations Preview Card -->
         <div id="liveCalcBox" style="display: none; background-color: var(--primary-subtle); border: 1px solid var(--primary-border); border-radius: var(--radius-sm); padding: 14px 18px; margin: 16px 0;">
             <div style="font-size: 13px; font-weight: 700; color: var(--primary-dark); margin-bottom: 8px;">
-                📊 Live Workflow Calculations (Step 8):
+                📊 Live Waste Calculation:
             </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
-                <!-- 1. Actual Food Waste -->
+            <div style="display: flex; align-items: center; gap: 24px;">
                 <div>
-                    <span style="font-size: 12px; color: var(--text-secondary);">Actual Food Waste:</span>
-                    <div style="font-size: 16px; font-weight: 700; color: var(--primary-dark);" id="liveWastedMeals">&mdash;</div>
-                    <span id="liveWastePctBadge" class="badge badge-low" style="font-size: 11px; margin-top: 2px;">0.0%</span>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Unconsumed Food Waste:</span>
+                    <div style="font-size: 18px; font-weight: 700; color: var(--primary-dark);" id="liveWastedMeals">&mdash;</div>
                 </div>
-
-                <!-- 2. Estimated Surplus Before Preparation -->
-                <div id="plannedSurplusCol" style="display: none;">
-                    <span style="font-size: 12px; color: var(--text-secondary);">Planned Surplus Buffer:</span>
-                    <div style="font-size: 16px; font-weight: 700; color: #0288d1;" id="livePlannedSurplus">&mdash;</div>
-                    <span style="font-size: 11px; color: var(--text-muted);">Prepared &minus; Predicted</span>
-                </div>
-
-                <!-- 3. Model Prediction Error -->
-                <div id="predErrorCol" style="display: none;">
-                    <span style="font-size: 12px; color: var(--text-secondary);">Model Prediction Error:</span>
-                    <div style="font-size: 16px; font-weight: 700;" id="livePredError">&mdash;</div>
-                    <span style="font-size: 11px; color: var(--text-muted);">Consumed &minus; Predicted</span>
+                <div>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Waste Percentage:</span>
+                    <div><span id="liveWastePctBadge" class="badge badge-low" style="font-size: 13px; margin-top: 2px;">0.0%</span></div>
                 </div>
             </div>
         </div>
@@ -141,35 +110,15 @@
 document.addEventListener("DOMContentLoaded", function () {
     const prepInput = document.getElementById("prepared_meals");
     const consInput = document.getElementById("consumed_meals");
-    const predInput = document.getElementById("predicted_meals");
     const calcBox = document.getElementById("liveCalcBox");
     const wastedEl = document.getElementById("liveWastedMeals");
     const wastePctBadge = document.getElementById("liveWastePctBadge");
-    const plannedCol = document.getElementById("plannedSurplusCol");
-    const plannedEl = document.getElementById("livePlannedSurplus");
-    const errorCol = document.getElementById("predErrorCol");
-    const errorEl = document.getElementById("livePredError");
     const fillSampleBtn = document.getElementById("fillSampleBtn");
 
     function updateLiveCalculation() {
         const prep = parseInt(prepInput.value, 10);
         const consVal = consInput.value.trim();
-        const predVal = predInput.value.trim();
-        const pred = predVal !== "" ? parseInt(predVal, 10) : NaN;
 
-        let hasOutput = false;
-
-        // Check if Planned Surplus can be calculated (Prepared planned - Predicted demand)
-        if (!isNaN(prep) && !isNaN(pred)) {
-            const surplus = prep - pred;
-            plannedCol.style.display = "block";
-            plannedEl.innerText = `${surplus >= 0 ? '+' : ''}${surplus} meals`;
-            hasOutput = true;
-        } else {
-            plannedCol.style.display = "none";
-        }
-
-        // Actual waste calculation (requires actual consumption)
         if (consVal !== "") {
             const cons = parseInt(consVal, 10);
             if (!isNaN(prep) && !isNaN(cons) && prep > 0 && cons >= 0) {
@@ -178,11 +127,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     wastedEl.innerText = "Error: Consumed cannot exceed prepared!";
                     wastedEl.style.color = "var(--danger)";
                     wastePctBadge.style.display = "none";
-                    errorCol.style.display = "none";
                     return;
                 }
 
-                // 1. Actual Food Waste = Prepared - Consumed
+                // Waste = Prepared - Consumed
                 const wasted = prep - cons;
                 const pct = ((wasted / prep) * 100).toFixed(1);
 
@@ -199,37 +147,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 } else {
                     wastePctBadge.className = "badge badge-high";
                 }
-
-                // 3. Prediction Error = Actual consumption - Predicted consumption
-                if (!isNaN(pred)) {
-                    const err = cons - pred;
-                    errorCol.style.display = "block";
-                    errorEl.innerText = `${err >= 0 ? '+' : ''}${err} meals`;
-                    errorEl.style.color = Math.abs(err) <= 20 ? "var(--primary-dark)" : "#f57c00";
-                } else {
-                    errorCol.style.display = "none";
-                }
-
-                hasOutput = true;
             }
         } else {
-            // Consumed is not yet entered -> Actual waste is pending
-            wastedEl.innerText = "Pending Consumption";
-            wastedEl.style.color = "var(--text-muted)";
-            wastePctBadge.style.display = "none";
-            errorCol.style.display = "none";
+            calcBox.style.display = "none";
         }
-
-        calcBox.style.display = hasOutput ? "block" : "none";
     }
 
     prepInput.addEventListener("input", updateLiveCalculation);
     consInput.addEventListener("input", updateLiveCalculation);
-
-    // Initial check if fields were pre-filled
     updateLiveCalculation();
 
-    // Pre-fill demo sample
     if (fillSampleBtn) {
         fillSampleBtn.addEventListener("click", function () {
             document.getElementById("meal_type").value = "Lunch";
@@ -237,7 +164,6 @@ document.addEventListener("DOMContentLoaded", function () {
             document.getElementById("menu_name").value = "Paneer Butter Masala & Naan/Rice";
             document.getElementById("prepared_meals").value = "510";
             document.getElementById("consumed_meals").value = "465";
-            document.getElementById("predicted_meals").value = "485";
             document.getElementById("notes").value = "Standard high-turnout Friday lunch.";
             updateLiveCalculation();
         });

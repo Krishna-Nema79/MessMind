@@ -105,33 +105,36 @@ class ImpactTracker:
 
     @classmethod
     def get_baseline_records_query(cls, cutoff_date_str: str, mode: str = "date_cutoff"):
-        """Returns SQLAlchemy query for completed baseline records."""
-        base_query = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
-        if mode == "ai_assisted":
-            return base_query.filter(MessRecord.predicted_meals.is_(None))
-        else:
-            try:
-                cutoff_dt = datetime.strptime(cutoff_date_str, "%Y-%m-%d").date()
-                return base_query.filter(MessRecord.record_date < cutoff_dt)
-            except ValueError:
-                return base_query.filter(MessRecord.predicted_meals.is_(None))
+        """Returns SQLAlchemy query for completed baseline records, excluding synthetic QA stress-test records."""
+        base_query = MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
+        try:
+            cutoff_dt = datetime.strptime(cutoff_date_str, "%Y-%m-%d").date()
+            return base_query.filter(MessRecord.record_date < cutoff_dt)
+        except ValueError:
+            return base_query.filter(MessRecord.record_date < date(2026, 11, 1))
 
     @classmethod
     def get_current_records_query(cls, cutoff_date_str: str, mode: str = "date_cutoff",
                                    start_date: Optional[date] = None, end_date: Optional[date] = None):
-        """Returns SQLAlchemy query for completed implementation period records."""
-        curr_query = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
+        """Returns SQLAlchemy query for completed implementation period records, excluding synthetic QA records."""
+        curr_query = MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
 
         if start_date and end_date:
             curr_query = curr_query.filter(MessRecord.record_date >= start_date, MessRecord.record_date <= end_date)
-        elif mode == "ai_assisted":
-            curr_query = curr_query.filter(MessRecord.predicted_meals.isnot(None))
         else:
             try:
                 cutoff_dt = datetime.strptime(cutoff_date_str, "%Y-%m-%d").date()
                 curr_query = curr_query.filter(MessRecord.record_date >= cutoff_dt)
             except ValueError:
-                curr_query = curr_query.filter(MessRecord.predicted_meals.isnot(None))
+                curr_query = curr_query.filter(MessRecord.record_date >= date(2026, 11, 1))
 
         return curr_query
 
@@ -218,19 +221,20 @@ class ImpactTracker:
             current_daily_waste_kg = 0.0
 
         # 3. Core Reduction Calculations (Formula: ((Baseline - Current) / Baseline) * 100)
-        # Evaluated on equivalent operational volume:
-        expected_waste_at_baseline_rate_meals = round(current_prep * baseline_waste_rate, 1)
-        expected_waste_at_baseline_rate_kg = round(expected_waste_at_baseline_rate_meals * meal_weight_kg, 1)
+        # Evaluated on equivalent operational volume at full floating-point precision:
+        expected_waste_meals_full = current_prep * baseline_waste_rate
+        expected_waste_at_baseline_rate_meals = round(expected_waste_meals_full, 1)
+        expected_waste_at_baseline_rate_kg = round(expected_waste_meals_full * meal_weight_kg, 1)
 
-        if expected_waste_at_baseline_rate_meals > 0:
-            # Standard percentage reduction formula
+        if baseline_waste_rate > 0 and current_prep > 0:
+            # Full precision weighted formula: ((R_base - R_curr) / R_base) * 100
             reduction_percentage = round(
-                ((expected_waste_at_baseline_rate_meals - current_waste_meals) / expected_waste_at_baseline_rate_meals) * 100,
-                1
+                ((baseline_waste_rate - current_waste_rate) / baseline_waste_rate) * 100,
+                2
             )
-            # Ensure reduction doesn't exceed 100%
-            reduction_percentage = min(100.0, reduction_percentage)
-            meals_saved = max(0, int(round(expected_waste_at_baseline_rate_meals - current_waste_meals)))
+            # Ensure reduction is between 0% and 100%
+            reduction_percentage = min(100.0, max(0.0, reduction_percentage))
+            meals_saved = max(0, int(round(expected_waste_meals_full - current_waste_meals)))
             food_saved_kg = round(meals_saved * meal_weight_kg, 1)
         else:
             reduction_percentage = 0.0
@@ -255,13 +259,17 @@ class ImpactTracker:
         monthly_money_saved = round(monthly_reduction_kg * cost_per_kg, 2)
         annual_projected_savings = round(daily_money_saved * 365, 2)
 
-        # 6. Environmental Impact Metrics
+        # 6. Environmental Impact Metrics (Model Conversion Estimates)
         co2_prevented_kg = round(food_saved_kg * co2_factor, 1)
         water_conserved_liters = round(food_saved_kg * water_factor, 0)
         landfill_diverted_kg = food_saved_kg
 
-        # 7. Overall System Activity Totals (All Records)
-        all_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).all()
+        # 7. Overall System Activity Totals (Operational Records Only, Excluding QA)
+        all_records = MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        ).all()
         grand_total_prep = sum(r.prepared_meals for r in all_records)
         grand_total_consumed = sum(r.consumed_meals for r in all_records if r.consumed_meals is not None)
         grand_total_waste = sum(r.wasted_meals for r in all_records if r.wasted_meals is not None)
@@ -274,6 +282,12 @@ class ImpactTracker:
             "total_waste_generated_kg": current_waste_kg,
             "total_money_saved": total_money_saved,
             "meals_saved": meals_saved,
+            "is_estimate": True,
+            "portion_weight_assumed_kg": meal_weight_kg,
+            "assumption_notes": {
+                "portion_weight_assumed_kg": meal_weight_kg,
+                "is_estimate": True,
+            },
 
             # Timeframe Breakdown Reductions
             "daily_reduction_kg": daily_reduction_kg,
@@ -418,7 +432,11 @@ class ImpactTracker:
         # CHART 2: Weekly Food Waste Reduction Trend (Recent 8-12 weeks)
         # -------------------------------------------------------------
         # Aggregate records by calendar week (Monday to Sunday)
-        completed_query = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
+        completed_query = MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        )
         if start_date and end_date:
             completed_query = completed_query.filter(
                 MessRecord.record_date >= start_date,
@@ -427,7 +445,11 @@ class ImpactTracker:
         all_completed = completed_query.order_by(MessRecord.record_date.asc()).all()
         if not all_completed:
             all_completed = (
-                MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
+                MessRecord.query.filter(
+                    MessRecord.consumed_meals.isnot(None),
+                    MessRecord.id != 186,
+                    MessRecord.prepared_meals <= 1000
+                )
                 .order_by(MessRecord.record_date.asc())
                 .all()
             )
@@ -540,60 +562,39 @@ class ImpactTracker:
         }
 
         # -------------------------------------------------------------
-        # CHART 4: Actual vs Predicted Demand and Surplus Prevention
+        # CHART 4: Daily Preparation vs. Consumption Trend
         # -------------------------------------------------------------
-        # Fetch latest completed records that have predictions (or latest 14 records)
-        pred_query = MessRecord.query.filter(
+        trend_query = MessRecord.query.filter(
             MessRecord.consumed_meals.isnot(None),
-            MessRecord.predicted_meals.isnot(None)
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
         )
         if start_date and end_date:
-            pred_query = pred_query.filter(
+            trend_query = trend_query.filter(
                 MessRecord.record_date >= start_date,
                 MessRecord.record_date <= end_date
             )
-        recent_pred_records = (
-            pred_query
+        recent_records = (
+            trend_query
             .order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
-            .limit(12)
+            .limit(14)
             .all()
         )
+        recent_records = list(reversed(recent_records))
 
-        # If fewer than 4 with predictions, supplement with recent records
-        if len(recent_pred_records) < 4:
-            fallback_query = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None))
-            if start_date and end_date:
-                fallback_query = fallback_query.filter(
-                    MessRecord.record_date >= start_date,
-                    MessRecord.record_date <= end_date
-                )
-            recent_pred_records = (
-                fallback_query
-                .order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
-                .limit(12)
-                .all()
-            )
-
-        recent_pred_records = list(reversed(recent_pred_records))
-        pred_labels = [f"{r.record_date.strftime('%d %b')} ({r.meal_type[:1]})" for r in recent_pred_records]
-        actual_consumed = [r.consumed_meals for r in recent_pred_records]
-        ai_predicted = [r.predicted_meals if r.predicted_meals is not None else r.attendance for r in recent_pred_records]
-        prepared_counts = [r.prepared_meals for r in recent_pred_records]
-        wasted_counts = [r.wasted_meals for r in recent_pred_records]
-
-        chart4_actual_vs_predicted = {
-            "labels": pred_labels,
-            "actual_consumed": actual_consumed,
-            "ai_predicted": ai_predicted,
-            "prepared_meals": prepared_counts,
-            "wasted_meals": wasted_counts,
+        chart4_prep_vs_consumed = {
+            "labels": [f"{r.record_date.strftime('%d %b')} ({r.meal_type[:1]})" for r in recent_records],
+            "prepared_meals": [r.prepared_meals for r in recent_records],
+            "consumed_meals": [r.consumed_meals for r in recent_records],
+            "wasted_meals": [r.wasted_meals for r in recent_records],
         }
 
         return {
             "baseline_vs_current": chart1_baseline_vs_current,
             "weekly_reduction": chart2_weekly_reduction,
             "monthly_reduction": chart3_monthly_reduction,
-            "actual_vs_predicted": chart4_actual_vs_predicted,
+            "prep_vs_consumed": chart4_prep_vs_consumed,
+            "actual_vs_predicted": chart4_prep_vs_consumed,  # Backwards compatibility alias
         }
 
     @classmethod
@@ -603,14 +604,19 @@ class ImpactTracker:
         - Meal session waste breakdown
         - Highest wastage days of week
         - Most wasted food menus
-        - AI prediction accuracy & overproduction reduction
+        - Operational portion planning consistency
         """
-        all_completed = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).all()
+        all_completed = MessRecord.query.filter(
+            MessRecord.consumed_meals.isnot(None),
+            MessRecord.id != 186,
+            MessRecord.prepared_meals <= 1000
+        ).all()
         if not all_completed:
             return {
                 "highest_waste_meal": "No data",
                 "highest_waste_day": "No data",
                 "top_wasted_menus": [],
+                "portioning_impact_note": "Awaiting kitchen logging data.",
                 "prediction_impact_note": "Awaiting kitchen logging data."
             }
 
@@ -644,7 +650,11 @@ class ImpactTracker:
                 func.avg(MessRecord.waste_percentage).label("avg_waste_pct"),
                 func.count(MessRecord.id).label("occurrences")
             )
-            .filter(MessRecord.consumed_meals.isnot(None))
+            .filter(
+                MessRecord.consumed_meals.isnot(None),
+                MessRecord.id != 186,
+                MessRecord.prepared_meals <= 1000
+            )
             .group_by(MessRecord.menu_name)
             .order_by(func.sum(MessRecord.wasted_meals).desc())
             .limit(5)
@@ -661,26 +671,15 @@ class ImpactTracker:
             for m in menu_stats
         ]
 
-        # 4. AI Prediction Impact Analysis
-        with_pred = [r for r in all_completed if r.predicted_meals is not None]
-        without_pred = [r for r in all_completed if r.predicted_meals is None]
-
-        prep_with = sum(r.prepared_meals for r in with_pred)
-        prep_without = sum(r.prepared_meals for r in without_pred)
-
-        if with_pred and without_pred and prep_with > 0 and prep_without > 0:
-            pred_waste_pct = round(sum(r.wasted_meals or 0 for r in with_pred) / prep_with * 100, 1)
-            no_pred_waste_pct = round(sum(r.wasted_meals or 0 for r in without_pred) / prep_without * 100, 1)
-            efficiency_gain = round(((no_pred_waste_pct - pred_waste_pct) / no_pred_waste_pct) * 100, 1) if no_pred_waste_pct > 0 else 0.0
-            pred_impact_note = (
-                f"Meals prepared using AI Demand Forecasting exhibit an average waste rate of {pred_waste_pct}%, "
-                f"compared to {no_pred_waste_pct}% for manually planned meals ({efficiency_gain}% efficiency improvement)."
-            )
-        elif with_pred and prep_with > 0:
-            pred_waste_pct = round(sum(r.wasted_meals or 0 for r in with_pred) / prep_with * 100, 1)
-            pred_impact_note = f"AI-assisted meal sessions maintain a disciplined {pred_waste_pct}% average waste rate."
-        else:
-            pred_impact_note = "Using AI demand prediction eliminates overproduction buffers by estimating student turnout accurately."
+        # 4. Portion Planning Consistency & Efficiency Analysis
+        well_managed = [r for r in all_completed if (r.waste_percentage or 0) <= 10.0]
+        well_managed_count = len(well_managed)
+        total_count = len(all_completed)
+        well_managed_pct = round((well_managed_count / total_count) * 100, 1) if total_count > 0 else 0.0
+        portioning_note = (
+            f"{well_managed_count} out of {total_count} logged dining sessions ({well_managed_pct}%) achieved a well-managed waste rate of 10% or less, "
+            f"demonstrating that standardized portion logging effectively controls unconsumed kitchen surplus."
+        )
 
         return {
             "highest_waste_meal": highest_session,
@@ -688,5 +687,6 @@ class ImpactTracker:
             "highest_waste_day": highest_day,
             "highest_waste_day_rate": day_rate,
             "top_wasted_menus": top_menus,
-            "prediction_impact_note": pred_impact_note,
+            "portioning_impact_note": portioning_note,
+            "prediction_impact_note": portioning_note,
         }

@@ -184,10 +184,12 @@ def test_charts_data_structure(populated_db):
     assert len(wk["labels"]) > 0
     assert len(wk["actual_waste_kg"]) == len(wk["labels"])
 
-    # Chart 4: Actual vs Predicted
-    avp = charts["actual_vs_predicted"]
-    assert len(avp["actual_consumed"]) > 0
-    assert len(avp["ai_predicted"]) > 0
+    # Chart 4: Prepared vs Consumed Meals
+    assert "prep_vs_consumed" in charts
+    pvc = charts["prep_vs_consumed"]
+    assert len(pvc["prepared_meals"]) > 0
+    assert len(pvc["consumed_meals"]) > 0
+    assert len(pvc["wasted_meals"]) > 0
 
 
 def test_insights_generation(populated_db):
@@ -328,3 +330,126 @@ def test_charts_and_reports_date_filtering(client, populated_db):
     res4 = client.get("/api/export-impact-report?start_date=2026-11-01&end_date=2026-11-03")
     assert res4.status_code == 200
     assert "text/csv" in res4.content_type
+
+
+# =============================================================================
+# 5. QA EXCLUSION & PRECISION AUDIT TESTS
+# =============================================================================
+
+def test_qa_record_property_and_exclusion(app):
+    """Verify that synthetic QA stress-test records are detected and excluded from impact metrics."""
+    with app.app_context():
+        # Regular operational record
+        normal_rec = MessRecord(
+            id=10,
+            record_date=date(2026, 11, 20),
+            day_of_week="Friday",
+            meal_type="Lunch",
+            menu_name="Normal Meal",
+            attendance=400,
+            prepared_meals=450,
+            consumed_meals=410,
+        )
+        assert normal_rec.is_qa_record is False
+
+        # Synthetic QA record with id 186
+        qa_rec_186 = MessRecord(
+            id=186,
+            record_date=date(2026, 11, 14),
+            day_of_week="Saturday",
+            meal_type="Lunch",
+            menu_name="Synthetic Stress Test 186",
+            attendance=1200,
+            prepared_meals=1500,
+            consumed_meals=900,
+        )
+        assert qa_rec_186.is_qa_record is True
+
+        # Outlier QA record with prepared_meals > 1000
+        qa_rec_outlier = MessRecord(
+            id=999,
+            record_date=date(2026, 11, 21),
+            day_of_week="Saturday",
+            meal_type="Lunch",
+            menu_name="Stress Load Test",
+            attendance=1100,
+            prepared_meals=1200,
+            consumed_meals=800,
+        )
+        assert qa_rec_outlier.is_qa_record is True
+
+
+def test_qa_record_does_not_distort_summary(populated_db):
+    """Verify adding Record #186 to DB does NOT affect operational impact summary."""
+    # Summary before adding QA record: 80.0% reduction
+    summary_before = ImpactTracker.calculate_summary()
+    assert summary_before["reduction_percentage"] == 80.0
+
+    # Add Record #186 (synthetic QA record with massive waste: 1500 prep, 600 waste)
+    qa_rec = MessRecord(
+        id=186,
+        record_date=date(2026, 11, 4),
+        day_of_week="Wednesday",
+        meal_type="Dinner",
+        menu_name="QA Synthetic Test Meal",
+        attendance=1000,
+        prepared_meals=1500,
+        consumed_meals=900,
+    )
+    qa_rec.calculate_waste()
+    db.session.add(qa_rec)
+    db.session.commit()
+
+    # Summary after adding QA record must remain exactly 80.0% (excluded)
+    summary_after = ImpactTracker.calculate_summary()
+    assert summary_after["reduction_percentage"] == 80.0
+    assert summary_after["current"]["prepared_meals"] == summary_before["current"]["prepared_meals"]
+    assert summary_after["current"]["wasted_meals"] == summary_before["current"]["wasted_meals"]
+
+
+def test_weighted_reduction_formula_full_precision(app):
+    """
+    Verify full-precision weighted waste reduction formula:
+    R_base = Total Baseline Waste / Total Baseline Prepared
+    R_curr = Total Current Waste / Total Current Prepared
+    Reduction % = ((R_base - R_curr) / R_base) * 100
+    """
+    with app.app_context():
+        # Baseline: 500 prep, 125 waste -> 25.0%
+        r_base = MessRecord(
+            record_date=date(2026, 10, 1),
+            day_of_week="Thursday",
+            meal_type="Lunch",
+            menu_name="Base Meal",
+            attendance=500,
+            prepared_meals=500,
+            consumed_meals=375,
+        )
+        r_base.calculate_waste()
+        db.session.add(r_base)
+
+        # Current: 600 prep, 90 waste -> 15.0%
+        r_curr = MessRecord(
+            record_date=date(2026, 11, 2),
+            day_of_week="Monday",
+            meal_type="Lunch",
+            menu_name="Current Meal",
+            attendance=550,
+            prepared_meals=600,
+            consumed_meals=510,
+        )
+        r_curr.calculate_waste()
+        db.session.add(r_curr)
+        db.session.commit()
+
+        summary = ImpactTracker.calculate_summary()
+        # Reduction: ((25% - 15%) / 25%) * 100 = 40.0%
+        assert summary["reduction_percentage"] == 40.0
+        # Expected waste at baseline rate: 600 * 0.25 = 150 meals
+        # Actual waste: 90 meals
+        # Meals saved: 150 - 90 = 60 meals
+        assert summary["meals_saved"] == 60
+        # Food saved: 60 * 0.45 kg = 27.0 kg
+        assert summary["total_food_saved_kg"] == 27.0
+        assert summary["assumption_notes"]["portion_weight_assumed_kg"] == 0.45
+        assert summary["assumption_notes"]["is_estimate"] is True

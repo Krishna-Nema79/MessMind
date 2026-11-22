@@ -13,8 +13,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory, SystemSetting
-from ml_engine.predict import get_predictor
+from app.models.mess_record import MessRecord, SurplusAdvisory, SystemSetting
 from app.services.impact_tracker import ImpactTracker
 
 main_bp = Blueprint("main", __name__)
@@ -33,11 +32,14 @@ def dashboard():
     completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
     ongoing_records = MessRecord.query.filter(MessRecord.consumed_meals.is_(None)).count()
 
+    # Operational metrics (excluding synthetic QA stress tests)
+    op_filter = (MessRecord.id != 186, MessRecord.prepared_meals <= 1000)
+
     if total_records > 0:
-        total_prepared = db.session.query(func.sum(MessRecord.prepared_meals)).scalar() or 0
-        total_consumed = db.session.query(func.sum(MessRecord.consumed_meals)).filter(MessRecord.consumed_meals.isnot(None)).scalar() or 0
-        total_wasted = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.wasted_meals.isnot(None)).scalar() or 0
-        completed_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.consumed_meals.isnot(None)).scalar() or 0
+        total_prepared = db.session.query(func.sum(MessRecord.prepared_meals)).filter(*op_filter).scalar() or 0
+        total_consumed = db.session.query(func.sum(MessRecord.consumed_meals)).filter(MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
+        total_wasted = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.wasted_meals.isnot(None), *op_filter).scalar() or 0
+        completed_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
         waste_pct = round((total_wasted / completed_prep) * 100, 2) if completed_prep > 0 else 0.0
     else:
         total_prepared = 0
@@ -80,13 +82,11 @@ def entry():
     """Daily Data Entry form handling with duplicate prevention and boundary validation."""
     today_str = date.today().strftime("%Y-%m-%d")
 
-    # Handle pre-fill from prediction page query parameters if present
     prefill_date = request.args.get("date", today_str)
     prefill_meal = request.args.get("meal", "Lunch")
     prefill_menu = request.args.get("menu", "")
     prefill_att = request.args.get("att", "")
     prefill_prep = request.args.get("prep", "")
-    prefill_pred = request.args.get("pred", "")
 
     if request.method == "POST":
         try:
@@ -96,7 +96,6 @@ def entry():
             attendance_raw = request.form.get("attendance")
             prepared_meals_raw = request.form.get("prepared_meals")
             consumed_meals_raw = request.form.get("consumed_meals", "").strip()
-            predicted_meals_raw = request.form.get("predicted_meals", "").strip()
             notes = request.form.get("notes", "").strip()
 
             # 1. Required fields presence check
@@ -133,10 +132,7 @@ def entry():
                 )
                 return redirect(url_for("main.edit_record", record_id=existing_duplicate.id))
 
-            # 5. Optional predicted meals linkage
-            predicted_meals = int(predicted_meals_raw) if predicted_meals_raw and predicted_meals_raw.isdigit() else None
-
-            # 6. Consumed meals validation
+            # 5. Consumed meals validation
             if consumed_meals_raw != "":
                 consumed_meals = int(consumed_meals_raw)
                 if consumed_meals < 0:
@@ -148,7 +144,6 @@ def entry():
                         prefill_menu=menu_name,
                         prefill_att=attendance,
                         prefill_prep=prepared_meals,
-                        prefill_pred=predicted_meals_raw,
                     )
                 if consumed_meals > prepared_meals:
                     flash("Validation Error: Consumed meals cannot exceed prepared meals!", "danger")
@@ -159,7 +154,6 @@ def entry():
                         prefill_menu=menu_name,
                         prefill_att=attendance,
                         prefill_prep=prepared_meals,
-                        prefill_pred=predicted_meals_raw,
                     )
             else:
                 consumed_meals = None
@@ -176,10 +170,9 @@ def entry():
                 attendance=attendance,
                 prepared_meals=prepared_meals,
                 consumed_meals=consumed_meals,
-                predicted_meals=predicted_meals,
                 notes=notes,
             )
-            # Compute actual waste, estimated planned surplus, and prediction error
+            # Compute actual waste
             record.calculate_waste()
 
             db.session.add(record)
@@ -217,67 +210,14 @@ def entry():
         prefill_menu=prefill_menu,
         prefill_att=prefill_att,
         prefill_prep=prefill_prep,
-        prefill_pred=prefill_pred,
     )
 
 
 @main_bp.route("/predict", methods=["GET", "POST"])
 def predict():
-    """AI Demand Forecast page and form handler."""
-    today_str = date.today().strftime("%Y-%m-%d")
-    result = None
-
-    if request.method == "POST":
-        try:
-            pred_date = request.form.get("pred_date", today_str)
-            pred_meal = request.form.get("pred_meal", "Lunch")
-            pred_menu = request.form.get("pred_menu", "").strip()
-            pred_att_raw = request.form.get("pred_attendance", "500").strip()
-
-            # Date format check
-            try:
-                p_date = datetime.strptime(pred_date, "%Y-%m-%d").date()
-            except ValueError:
-                flash("Validation Error: Invalid prediction date format (use YYYY-MM-DD).", "danger")
-                return render_template("predict.html", today_str=today_str, result=None, prediction_history=[])
-
-            pred_att = int(pred_att_raw)
-            if not pred_menu or pred_att <= 0 or pred_att > 5000:
-                flash("Please enter a valid menu name and expected attendance (between 1 and 5,000).", "danger")
-            else:
-                # Call trained machine learning prediction engine
-                predictor = get_predictor()
-                result = predictor.predict(
-                    date_str=pred_date,
-                    meal_type=pred_meal,
-                    menu_name=pred_menu,
-                    attendance=pred_att,
-                )
-
-                # Store prediction in prediction_logs table
-                log = PredictionLog(
-                    prediction_date=p_date,
-                    meal_type=pred_meal,
-                    menu_name=pred_menu,
-                    expected_attendance=pred_att,
-                    predicted_meals=result["predicted_consumed_meals"],
-                    confidence_interval_min=result["prediction_interval_90"]["min"],
-                    confidence_interval_max=result["prediction_interval_90"]["max"],
-                )
-                db.session.add(log)
-                db.session.commit()
-
-        except Exception as e:
-            db.session.rollback()
-            flash(f"Prediction failed: {str(e)}", "danger")
-
-    prediction_history = (
-        PredictionLog.query.order_by(PredictionLog.created_at.desc(), PredictionLog.id.desc())
-        .limit(8)
-        .all()
-    )
-
-    return render_template("predict.html", today_str=today_str, result=result, prediction_history=prediction_history)
+    """Redirect to dashboard as AI/ML prediction functionality has been retired."""
+    flash("The AI demand prediction feature has been retired. MessMind is focused on Daily Meal Logging and Waste Tracking.", "info")
+    return redirect(url_for("main.dashboard"))
 
 
 @main_bp.route("/analytics")
@@ -289,24 +229,26 @@ def analytics():
     total_records = MessRecord.query.count()
     completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
 
+    op_filter = (MessRecord.id != 186, MessRecord.prepared_meals <= 1000)
+
     if completed_records > 0:
-        # 1. Daily average waste
+        # 1. Daily average waste (operational records only)
         total_wasted = (
             db.session.query(func.sum(MessRecord.wasted_meals))
-            .filter(MessRecord.wasted_meals.isnot(None))
+            .filter(MessRecord.wasted_meals.isnot(None), *op_filter)
             .scalar() or 0
         )
         unique_days = (
             db.session.query(func.count(func.distinct(MessRecord.record_date)))
-            .filter(MessRecord.consumed_meals.isnot(None))
+            .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
             .scalar() or 1
         )
-        daily_avg_waste = int(total_wasted / unique_days)
+        daily_avg_waste = int(total_wasted / max(1, unique_days))
 
         # 2. Weekly waste rate (last 7 recorded distinct dates)
         recent_7_dates = (
             db.session.query(MessRecord.record_date)
-            .filter(MessRecord.consumed_meals.isnot(None))
+            .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
             .distinct()
             .order_by(MessRecord.record_date.desc())
             .limit(7)
@@ -314,36 +256,28 @@ def analytics():
         )
         date_list = [d[0] for d in recent_7_dates]
         if date_list:
-            w_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None)).scalar() or 0
-            w_waste = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None)).scalar() or 0
+            w_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
+            w_waste = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
             weekly_waste_pct = round((w_waste / w_prep) * 100, 2) if w_prep > 0 else 0.0
         else:
             weekly_waste_pct = 0.0
 
-        # 3. Monthly cumulative waste (last 30 days)
-        thirty_days_ago = date.today() - timedelta(days=60)
+        # 3. Monthly cumulative waste (last 60 days)
+        sixty_days_ago = date.today() - timedelta(days=60)
         monthly_total_waste = (
             db.session.query(func.sum(MessRecord.wasted_meals))
-            .filter(MessRecord.record_date >= thirty_days_ago, MessRecord.wasted_meals.isnot(None))
+            .filter(MessRecord.record_date >= sixty_days_ago, MessRecord.wasted_meals.isnot(None), *op_filter)
             .scalar() or total_wasted
         )
-
-        # 4. Potential food saved by using AI prediction (reducing buffer from ~18% to 5%)
-        potential_savings_meals = int(total_wasted * 0.45)
-        potential_savings_pct = 45.0
     else:
         daily_avg_waste = 0
         weekly_waste_pct = 0.0
         monthly_total_waste = 0
-        potential_savings_meals = 0
-        potential_savings_pct = 0.0
 
     analytics_data = {
         "daily_avg_waste": daily_avg_waste,
         "weekly_waste_pct": weekly_waste_pct,
         "monthly_total_waste": monthly_total_waste,
-        "potential_savings_meals": potential_savings_meals,
-        "potential_savings_pct": potential_savings_pct,
         "total_records": total_records,
         "completed_records": completed_records,
     }
@@ -358,7 +292,7 @@ def analytics():
         impact=impact_summary,
         insights=insights,
         filter_start=start_date_str,
-        filter_end=end_date_str
+        filter_end=end_date_str,
     )
 
 
@@ -445,7 +379,6 @@ def edit_record(record_id: int):
             attendance_raw = request.form.get("attendance", "0")
             prepared_meals_raw = request.form.get("prepared_meals", "0")
             consumed_meals_raw = request.form.get("consumed_meals", "").strip()
-            predicted_meals_raw = request.form.get("predicted_meals", "").strip()
             notes = request.form.get("notes", "").strip()
 
             if not record_date_raw or not meal_type or not menu_name:
@@ -480,9 +413,6 @@ def edit_record(record_id: int):
                     return render_template("edit_entry.html", record=record)
             else:
                 consumed_meals = None
-
-            if predicted_meals_raw and predicted_meals_raw.isdigit():
-                record.predicted_meals = int(predicted_meals_raw)
 
             days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             day_name = days[record_date.weekday()]

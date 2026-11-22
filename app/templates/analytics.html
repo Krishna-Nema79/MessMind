@@ -53,9 +53,9 @@
     <div class="stat-card" style="border-top: 3px solid #0288d1;">
         <div class="stat-icon icon-blue">🥦</div>
         <div class="stat-content">
-            <div class="stat-label">Total Food Saved</div>
+            <div class="stat-label">Total Food Saved (Estimated)</div>
             <div class="stat-value" style="color: #0369a1;">{{ "{:,}".format(impact.total_food_saved_kg) }} kg</div>
-            <div class="stat-hint">{{ "{:,}".format(impact.meals_saved) }} meals diverted from waste</div>
+            <div class="stat-hint">*Assumes 0.45 kg (450g) per portion</div>
         </div>
     </div>
 
@@ -261,9 +261,9 @@
         </div>
 
         <div style="background: #f8fafc; border-left: 4px solid #10b981; border-radius: 4px; padding: 12px 14px;">
-            <div style="font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase;">AI Forecasting Impact</div>
-            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 4px 0;">Buffer Elimination</div>
-            <div style="font-size: 12px; color: #64748b;">{{ insights.prediction_impact_note }}</div>
+            <div style="font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase;">Portioning Efficiency</div>
+            <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 4px 0;">Controlled Surpluses</div>
+            <div style="font-size: 12px; color: #64748b;">{{ insights.portioning_impact_note if insights.portioning_impact_note else insights.prediction_impact_note }}</div>
         </div>
     </div>
 </div>
