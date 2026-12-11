@@ -68,12 +68,65 @@ def dashboard():
         .all()
     )
 
+    # Meal-wise operational breakdown (Breakfast, Lunch, Dinner)
+    meal_rows = (
+        db.session.query(
+            MessRecord.meal_type,
+            func.count(MessRecord.id),
+            func.sum(MessRecord.prepared_meals),
+            func.sum(MessRecord.consumed_meals),
+            func.sum(MessRecord.wasted_meals),
+        )
+        .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
+        .group_by(MessRecord.meal_type)
+        .all()
+    )
+    meal_map = {row[0]: row for row in meal_rows}
+    meal_breakdown = []
+    for session_name in ("Breakfast", "Lunch", "Dinner"):
+        row = meal_map.get(session_name)
+        if row and (row[2] or 0) > 0:
+            prep = int(row[2] or 0)
+            cons = int(row[3] or 0)
+            waste = int(row[4] or 0)
+            pct = round((waste / prep) * 100, 1)
+            meal_breakdown.append({
+                "meal_type": session_name,
+                "sessions": int(row[1]),
+                "prepared": prep,
+                "consumed": cons,
+                "wasted": waste,
+                "waste_pct": pct,
+            })
+
+    # Today's or Latest Service Day snapshot
+    today_dt = date.today()
+    today_records = (
+        MessRecord.query.filter(MessRecord.record_date == today_dt, *op_filter)
+        .order_by(MessRecord.id.asc())
+        .all()
+    )
+    is_today_data = len(today_records) > 0
+    latest_date = today_dt if is_today_data else (
+        db.session.query(func.max(MessRecord.record_date)).filter(*op_filter).scalar()
+    )
+    if not is_today_data and latest_date:
+        today_records = (
+            MessRecord.query.filter(MessRecord.record_date == latest_date, *op_filter)
+            .order_by(MessRecord.id.asc())
+            .all()
+        )
+
     return render_template(
         "dashboard.html",
         stats=stats,
         impact=impact_summary,
         insights=insights,
-        recent_records=recent_records
+        recent_records=recent_records,
+        meal_breakdown=meal_breakdown,
+        today_records=today_records,
+        latest_date=latest_date,
+        is_today_data=is_today_data,
     )
 
 

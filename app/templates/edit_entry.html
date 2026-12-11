@@ -1,29 +1,31 @@
 {% extends "base.html" %}
+{% from 'macros/icons.html' import icon %}
 
 {% block title %}Edit Record #{{ record.id }} - MessMind{% endblock %}
 {% block page_title %}Edit Mess Record #{{ record.id }}{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 860px; margin: 0 auto;">
-    <div class="card-header">
+<div class="panel" style="max-width: 820px; margin: 0 auto;">
+    <div class="panel-header">
         <div>
-            <h2 class="card-title">✏️ Edit Mess Record #{{ record.id }}</h2>
-            <div class="card-subtitle">Update meal preparation, attendance, or record completed actual consumption</div>
+            <h2 class="panel-title">Edit Mess Record #{{ record.id }}</h2>
+            <div class="panel-subtitle">Update meal preparation details or log final student consumption</div>
         </div>
-        <a href="{{ url_for('main.records') }}" class="btn btn-secondary btn-sm">&larr; Back to Records</a>
+        <a href="{{ url_for('main.records') }}" class="btn btn-secondary btn-sm">
+            {{ icon('arrow-left', 14) }}
+            <span>Back to Records</span>
+        </a>
     </div>
 
     <form method="POST" action="{{ url_for('main.edit_record', record_id=record.id) }}" id="editForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-grid">
-            <!-- Date -->
             <div class="form-group">
                 <label class="form-label" for="record_date">Date <span class="required">*</span></label>
                 <input type="date" class="form-control" id="record_date" name="record_date" value="{{ record.record_date.strftime('%Y-%m-%d') }}" required>
             </div>
 
-            <!-- Meal Type -->
             <div class="form-group">
                 <label class="form-label" for="meal_type">Meal Session <span class="required">*</span></label>
                 <select class="form-control" id="meal_type" name="meal_type" required>
@@ -33,25 +35,21 @@
                 </select>
             </div>
 
-            <!-- Expected Attendance -->
             <div class="form-group">
                 <label class="form-label" for="attendance">Hostel Attendance <span class="required">*</span></label>
-                <input type="number" class="form-control" id="attendance" name="attendance" value="{{ record.attendance }}" min="1" max="2500" required>
+                <input type="number" class="form-control" id="attendance" name="attendance" value="{{ record.attendance }}" min="1" max="5000" required>
             </div>
 
-            <!-- Menu Name -->
             <div class="form-group">
                 <label class="form-label" for="menu_name">Menu Item / Meal Name <span class="required">*</span></label>
                 <input type="text" class="form-control" id="menu_name" name="menu_name" value="{{ record.menu_name }}" required>
             </div>
 
-            <!-- Prepared Meals -->
             <div class="form-group">
                 <label class="form-label" for="prepared_meals">Cooked / Prepared Meals <span class="required">*</span></label>
-                <input type="number" class="form-control" id="prepared_meals" name="prepared_meals" value="{{ record.prepared_meals }}" min="1" required>
+                <input type="number" class="form-control" id="prepared_meals" name="prepared_meals" value="{{ record.prepared_meals }}" min="1" max="5000" required>
             </div>
 
-            <!-- Consumed Meals -->
             <div class="form-group">
                 <label class="form-label" for="consumed_meals">Actual Consumed Meals</label>
                 <input type="number" class="form-control" id="consumed_meals" name="consumed_meals" value="{{ record.consumed_meals if record.consumed_meals is not none else '' }}" placeholder="Enter when dining completes" min="0">
@@ -59,16 +57,90 @@
             </div>
         </div>
 
-        <!-- Notes -->
-        <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label" for="notes">Kitchen & Dining Notes</label>
+        <!-- Live Waste Calculation Preview -->
+        <div id="liveCalcBox" class="live-calc-box">
+            <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary);">
+                Recalculated Waste Preview
+            </div>
+            <div class="live-calc-metrics">
+                <div>
+                    <div style="font-size: 12px; color: var(--text-secondary);">Unconsumed Portions</div>
+                    <div style="font-size: 18px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums;" id="liveWastedMeals">&mdash;</div>
+                </div>
+                <div>
+                    <div style="font-size: 12px; color: var(--text-secondary);">Waste Rate</div>
+                    <div style="margin-top: 3px;"><span id="liveWastePctBadge" class="badge badge-low">0.0%</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-top: 16px; margin-bottom: 0;">
+            <label class="form-label" for="notes">Kitchen &amp; Dining Notes</label>
             <textarea class="form-control" id="notes" name="notes">{{ record.notes or '' }}</textarea>
         </div>
 
-        <div style="display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 24px;">
+        <div class="form-actions">
             <a href="{{ url_for('main.records') }}" class="btn btn-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary">💾 Update Record</button>
+            <button type="submit" class="btn btn-primary" id="updateRecordBtn">
+                {{ icon('save', 15) }}
+                <span>Update Record</span>
+            </button>
         </div>
     </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const prepInput = document.getElementById("prepared_meals");
+    const consInput = document.getElementById("consumed_meals");
+    const calcBox = document.getElementById("liveCalcBox");
+    const wastedEl = document.getElementById("liveWastedMeals");
+    const wastePctBadge = document.getElementById("liveWastePctBadge");
+    const editForm = document.getElementById("editForm");
+    const updateBtn = document.getElementById("updateRecordBtn");
+
+    function updateLiveCalculation() {
+        const prep = parseInt(prepInput.value, 10);
+        const consVal = consInput.value.trim();
+        if (consVal !== "") {
+            const cons = parseInt(consVal, 10);
+            if (!isNaN(prep) && !isNaN(cons) && prep > 0 && cons >= 0) {
+                if (cons > prep) {
+                    calcBox.style.display = "block";
+                    calcBox.classList.add("is-error");
+                    wastedEl.innerText = "Consumed cannot exceed prepared meals";
+                    wastedEl.style.color = "var(--danger)";
+                    wastePctBadge.style.display = "none";
+                    return;
+                }
+                const wasted = prep - cons;
+                const pct = ((wasted / prep) * 100).toFixed(1);
+                calcBox.style.display = "block";
+                calcBox.classList.remove("is-error");
+                wastedEl.style.color = "var(--text-primary)";
+                wastedEl.innerText = `${wasted} meals`;
+                wastePctBadge.style.display = "inline-flex";
+                wastePctBadge.innerText = `${pct}%`;
+                wastePctBadge.className = pct <= 10 ? "badge badge-low" : (pct <= 20 ? "badge badge-medium" : "badge badge-high");
+            }
+        } else {
+            calcBox.style.display = "none";
+            calcBox.classList.remove("is-error");
+        }
+    }
+
+    prepInput.addEventListener("input", updateLiveCalculation);
+    consInput.addEventListener("input", updateLiveCalculation);
+    updateLiveCalculation();
+
+    if (editForm && updateBtn) {
+        editForm.addEventListener("submit", function () {
+            updateBtn.disabled = true;
+            updateBtn.querySelector("span").innerText = "Updating...";
+        });
+    }
+});
+</script>
 {% endblock %}

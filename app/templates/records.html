@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% from 'macros/icons.html' import icon %}
 
 {% block title %}Historical Records - MessMind{% endblock %}
 {% block page_title %}Historical Mess Records{% endblock %}
 
 {% block content %}
-<div class="card">
-    <div class="card-header">
+<div class="panel panel-flush">
+    <div class="panel-header">
         <div>
-            <h2 class="card-title">🗂️ Previous Mess Consumption Logs</h2>
-            <div class="card-subtitle">
+            <h2 class="panel-title">Previous Mess Consumption Logs</h2>
+            <div class="panel-subtitle">
                 {% if pagination %}
                     Showing page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} records total)
                 {% else %}
@@ -16,103 +17,107 @@
                 {% endif %}
             </div>
         </div>
-        <a href="{{ url_for('api.export_csv') }}" class="btn btn-secondary btn-sm">📄 Export to CSV</a>
+        <div class="panel-actions">
+            <a href="{{ url_for('api.export_csv') }}" class="btn btn-secondary btn-sm">
+                {{ icon('download', 14) }}
+                <span>Export CSV</span>
+            </a>
+            <a href="{{ url_for('main.entry') }}" class="btn btn-primary btn-sm">
+                {{ icon('plus', 14) }}
+                <span>New Entry</span>
+            </a>
+        </div>
     </div>
 
-    <!-- Filter & Search Bar -->
-    <form method="GET" action="{{ url_for('main.records') }}" style="background-color: #f8fafc; padding: 16px; border-radius: var(--radius-sm); margin-bottom: 20px; border: 1px solid var(--border-color);">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: flex-end;">
-            <!-- Start Date -->
-            <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="start_date">From Date</label>
-                <input type="date" class="form-control" id="start_date" name="start_date" value="{{ filter_start or '' }}">
-            </div>
+    <!-- Filter Toolbar -->
+    <div style="padding: 16px 20px 0;">
+        <form method="GET" action="{{ url_for('main.records') }}" class="filter-toolbar">
+            <div class="filter-grid">
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="start_date">From Date</label>
+                    <input type="date" class="form-control" id="start_date" name="start_date" value="{{ filter_start or '' }}">
+                </div>
 
-            <!-- End Date -->
-            <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="end_date">To Date</label>
-                <input type="date" class="form-control" id="end_date" name="end_date" value="{{ filter_end or '' }}">
-            </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="end_date">To Date</label>
+                    <input type="date" class="form-control" id="end_date" name="end_date" value="{{ filter_end or '' }}">
+                </div>
 
-            <!-- Meal Type -->
-            <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="filter_meal">Meal Session</label>
-                <select class="form-control" id="filter_meal" name="meal_type">
-                    <option value="">All Sessions</option>
-                    <option value="Breakfast" {% if filter_meal == 'Breakfast' %}selected{% endif %}>Breakfast</option>
-                    <option value="Lunch" {% if filter_meal == 'Lunch' %}selected{% endif %}>Lunch</option>
-                    <option value="Dinner" {% if filter_meal == 'Dinner' %}selected{% endif %}>Dinner</option>
-                </select>
-            </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="filter_meal">Meal Session</label>
+                    <select class="form-control" id="filter_meal" name="meal_type">
+                        <option value="">All Sessions</option>
+                        <option value="Breakfast" {% if filter_meal == 'Breakfast' %}selected{% endif %}>Breakfast</option>
+                        <option value="Lunch" {% if filter_meal == 'Lunch' %}selected{% endif %}>Lunch</option>
+                        <option value="Dinner" {% if filter_meal == 'Dinner' %}selected{% endif %}>Dinner</option>
+                    </select>
+                </div>
 
-            <!-- Search Menu -->
-            <div class="form-group" style="margin-bottom: 0;">
-                <label class="form-label" for="search_menu">Search Menu</label>
-                <input type="text" class="form-control" id="search_menu" name="q" placeholder="e.g. Biryani" value="{{ search_q or '' }}">
-            </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="search_menu">Search Menu</label>
+                    <input type="text" class="form-control" id="search_menu" name="q" placeholder="e.g. Biryani" value="{{ search_q or '' }}">
+                </div>
 
-            <!-- Filter Buttons -->
-            <div style="display: flex; gap: 8px;">
-                <button type="submit" class="btn btn-primary btn-sm" style="flex: 1;">🔍 Filter</button>
-                <a href="{{ url_for('main.records') }}" class="btn btn-secondary btn-sm" title="Clear Filters">Reset</a>
+                <div style="display: flex; gap: 8px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">
+                        {{ icon('search', 14) }}
+                        <span>Filter</span>
+                    </button>
+                    <a href="{{ url_for('main.records') }}" class="btn btn-secondary" title="Clear filters">Reset</a>
+                </div>
             </div>
-        </div>
-    </form>
+        </form>
+    </div>
 
-    <!-- Records Table -->
     {% if records %}
     <div class="table-responsive">
-        <table class="table">
+        <table class="table table-compact">
             <thead>
                 <tr>
-                    <th># ID</th>
+                    <th>ID</th>
                     <th>Date</th>
-                    <th>Meal</th>
+                    <th>Session</th>
                     <th>Menu Served</th>
-                    <th>Attendance</th>
-                    <th>Prepared</th>
-                    <th>Actual Consumed</th>
-                    <th>Actual Waste</th>
-                    <th>Waste %</th>
-                    <th>Operational Status</th>
-                    <th>Action</th>
+                    <th class="text-right">Attd.</th>
+                    <th class="text-right">Prep.</th>
+                    <th class="text-right">Consumed</th>
+                    <th class="text-right">Waste</th>
+                    <th class="text-right">Waste %</th>
+                    <th>Status</th>
+                    <th class="text-right">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in records %}
                 <tr>
-                    <td>
-                        #{{ r.id }}
-                        {% if r.is_qa_record %}
-                            <span class="badge" style="background: #fef3c7; color: #92400e; font-size: 10px; display: block; margin-top: 2px;">QA Stress Test</span>
-                        {% endif %}
+                    <td class="num-cell" style="color: var(--text-muted);">#{{ r.id }}</td>
+                    <td class="num-cell">
+                        <span style="font-weight: 500;">{{ r.record_date.strftime('%d %b %Y') }}</span>
+                        <span style="color: var(--text-muted); font-size: 12px;">({{ r.day_of_week[:3] }})</span>
                     </td>
-                    <td><strong>{{ r.record_date.strftime('%Y-%m-%d') }}</strong> ({{ r.day_of_week[:3] }})</td>
                     <td>
-                        <span class="badge {% if r.meal_type == 'Breakfast' %}badge-low{% elif r.meal_type == 'Lunch' %}badge-medium{% else %}badge-pending{% endif %}">
-                            {{ r.meal_type }}
-                        </span>
+                        <span class="badge badge-neutral">{{ r.meal_type }}</span>
                     </td>
                     <td>{{ r.menu_name }}</td>
-                    <td>{{ r.attendance }}</td>
-                    <td>{{ r.prepared_meals }}</td>
-                    <td>
+                    <td class="text-right">{{ r.attendance }}</td>
+                    <td class="text-right">{{ r.prepared_meals }}</td>
+                    <td class="text-right">
                         {% if r.consumed_meals is not none %}
                             {{ r.consumed_meals }}
                         {% else %}
                             <span class="badge badge-pending">Ongoing</span>
                         {% endif %}
                     </td>
-                    <td>
+                    <td class="text-right">
                         {% if r.wasted_meals is not none %}
-                            <strong style="color: {% if r.wasted_meals > 30 %}var(--danger){% else %}var(--text-primary){% endif %};">
-                                +{{ r.wasted_meals }}
-                            </strong>
+                            <span style="font-weight: 600; color: {% if r.wasted_meals > 30 %}var(--danger){% else %}var(--text-primary){% endif %};">
+                                {{ r.wasted_meals }}
+                            </span>
                         {% else %}
                             <span style="color: var(--text-muted);">&mdash;</span>
                         {% endif %}
                     </td>
-                    <td>
+                    <td class="text-right">
                         {% if r.waste_percentage is not none %}
                             <span class="badge {% if r.waste_percentage <= 10 %}badge-low{% elif r.waste_percentage <= 20 %}badge-medium{% else %}badge-high{% endif %}">
                                 {{ r.waste_percentage }}%
@@ -121,28 +126,32 @@
                             <span class="badge badge-pending">Pending</span>
                         {% endif %}
                     </td>
-                    <td style="font-size: 12px;">
+                    <td>
                         {% if r.is_qa_record %}
-                            <span class="badge" style="background: #fef3c7; color: #92400e;">QA Stress Test</span>
-                            <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">Excluded from Impact KPIs</div>
+                            <span class="badge badge-medium" title="Excluded from Impact KPIs">QA Stress Test</span>
                         {% elif r.consumed_meals is not none %}
                             {% if r.waste_percentage <= 10 %}
-                                <span class="badge badge-low">Optimal (&le;10%)</span>
+                                <span class="badge badge-low">Optimal</span>
                             {% elif r.waste_percentage <= 20 %}
-                                <span class="badge badge-medium">Moderate (10-20%)</span>
+                                <span class="badge badge-medium">Moderate</span>
                             {% else %}
-                                <span class="badge badge-high">High Waste (&gt;20%)</span>
+                                <span class="badge badge-high">High Waste</span>
                             {% endif %}
                         {% else %}
-                            <span class="badge badge-pending">Active Session</span>
+                            <span class="badge badge-pending">Active</span>
                         {% endif %}
                     </td>
-                    <td>
-                        <div style="display: flex; gap: 6px;">
-                            <a href="{{ url_for('main.edit_record', record_id=r.id) }}" class="btn btn-secondary btn-sm" style="padding: 4px 8px; font-size: 11px;">✏️ Edit</a>
-                            <form method="POST" action="{{ url_for('main.delete_record', record_id=r.id) }}" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete Record #{{ r.id }}?');">
+                    <td class="text-right">
+                        <div class="table-actions">
+                            <a href="{{ url_for('main.edit_record', record_id=r.id) }}" class="btn btn-secondary btn-sm" title="Edit Record #{{ r.id }}">
+                                {{ icon('pencil', 13) }}
+                                <span>Edit</span>
+                            </a>
+                            <form method="POST" action="{{ url_for('main.delete_record', record_id=r.id) }}" style="display: inline;" onsubmit="return confirm('Delete Record #{{ r.id }} ({{ r.record_date }} {{ r.meal_type }})? This action cannot be undone.');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="btn btn-danger btn-sm" style="padding: 4px 8px; font-size: 11px;">🗑️ Delete</button>
+                                <button type="submit" class="btn btn-danger-outline btn-sm" style="padding: 0 8px;" aria-label="Delete Record #{{ r.id }}" title="Delete Record #{{ r.id }}">
+                                    {{ icon('trash-2', 13) }}
+                                </button>
                             </form>
                         </div>
                     </td>
@@ -152,18 +161,23 @@
         </table>
     </div>
 
-    <!-- Pagination Navigation -->
     {% if pagination and pagination.pages > 1 %}
-    <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 0; border-top: 1px solid var(--border-color); margin-top: 16px; flex-wrap: wrap; gap: 10px;">
-        <div style="font-size: 13px; color: var(--text-muted);">
+    <div class="table-footer">
+        <div>
             Page <strong>{{ pagination.page }}</strong> of <strong>{{ pagination.pages }}</strong> ({{ pagination.total }} records total)
         </div>
         <div style="display: flex; gap: 8px;">
             {% if pagination.has_prev %}
-            <a href="{{ url_for('main.records', page=pagination.prev_num, start_date=filter_start, end_date=filter_end, meal_type=filter_meal, q=search_q) }}" class="btn btn-secondary btn-sm">&larr; Previous</a>
+            <a href="{{ url_for('main.records', page=pagination.prev_num, start_date=filter_start, end_date=filter_end, meal_type=filter_meal, q=search_q) }}" class="btn btn-secondary btn-sm">
+                {{ icon('arrow-left', 13) }}
+                <span>Previous</span>
+            </a>
             {% endif %}
             {% if pagination.has_next %}
-            <a href="{{ url_for('main.records', page=pagination.next_num, start_date=filter_start, end_date=filter_end, meal_type=filter_meal, q=search_q) }}" class="btn btn-secondary btn-sm">Next &rarr;</a>
+            <a href="{{ url_for('main.records', page=pagination.next_num, start_date=filter_start, end_date=filter_end, meal_type=filter_meal, q=search_q) }}" class="btn btn-secondary btn-sm">
+                <span>Next</span>
+                {{ icon('arrow-right', 13) }}
+            </a>
             {% endif %}
         </div>
     </div>
@@ -171,9 +185,9 @@
 
     {% else %}
     <div class="empty-state">
-        <div class="empty-state-icon">🔍</div>
+        <div class="empty-state-icon">{{ icon('search', 20) }}</div>
         <h3>No Records Found</h3>
-        <p>No historical records match your filter criteria. Try resetting your search filters.</p>
+        <p>No historical records match your current filter criteria. Try clearing or adjusting your filters.</p>
         <a href="{{ url_for('main.records') }}" class="btn btn-secondary btn-sm">Reset Filters</a>
     </div>
     {% endif %}

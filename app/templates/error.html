@@ -1,20 +1,29 @@
 {% extends "base.html" %}
+{% from 'macros/icons.html' import icon %}
 
-{% block title %}{{ error_code }} - {{ title }} - Food Waste AI{% endblock %}
+{% block title %}{{ error_code }} - {{ title }} - MessMind{% endblock %}
 {% block page_title %}{{ error_code }} {{ title }}{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 600px; margin: 40px auto; text-align: center; padding: 40px 24px;">
-    <div style="font-size: 54px; margin-bottom: 12px;">
-        {% if error_code == 404 %}🔍{% elif error_code == 403 %}🛡️{% elif error_code == 400 %}⚠️{% else %}🔧{% endif %}
+<div class="panel" style="max-width: 540px; margin: 40px auto; text-align: center; padding: 36px 24px;">
+    <div class="empty-state-icon" style="width: 52px; height: 52px; margin-bottom: 16px;">
+        {% if error_code == 404 %}
+            {{ icon('search', 24) }}
+        {% elif error_code in (403, 400) %}
+            {{ icon('alert-triangle', 24) }}
+        {% else %}
+            {{ icon('info', 24) }}
+        {% endif %}
     </div>
-    <h2 style="color: var(--primary-dark); font-size: 24px; margin-bottom: 8px;">{{ error_code }} &mdash; {{ title }}</h2>
-    <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin-bottom: 24px;">
+    <h2 style="font-size: 20px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">
+        {{ error_code }} &mdash; {{ title }}
+    </h2>
+    <p style="font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; margin-bottom: 24px;">
         {{ message }}
     </p>
-    <div style="display: flex; justify-content: center; gap: 12px;">
-        <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary">Go to Dashboard</a>
-        <a href="javascript:history.back()" class="btn btn-secondary">Go Back</a>
+    <div style="display: flex; justify-content: center; gap: 10px;">
+        <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary btn-sm">Go to Dashboard</a>
+        <a href="javascript:history.back()" class="btn btn-secondary btn-sm">Go Back</a>
     </div>
 </div>
 {% endblock %}
