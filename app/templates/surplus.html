@@ -12,7 +12,7 @@
         <div>
             <div style="font-weight: 600; font-size: 14px; color: var(--text-primary);">Human-in-the-Loop Surplus Food Redistribution Advisory</div>
             <p style="font-size: 13px; color: var(--text-secondary); margin-top: 3px; line-height: 1.45;">
-                High-surplus batches (&ge; 20 unconsumed portions) are flagged for manual safety inspection before any outreach. Kitchen operators must complete temperature, aroma, and storage checks prior to coordinating handover.
+                High-surplus batches (&ge; {{ '%.1f'|format(surplus_threshold_kg) }} kg measured leftover food in a 35-student hostel mess) are flagged for manual safety inspection before any outreach. Kitchen staff must verify temperature, aroma, and storage hygiene prior to handover.
             </p>
         </div>
     </div>
@@ -26,8 +26,8 @@
 <section class="panel panel-flush">
     <div class="panel-header">
         <div>
-            <h2 class="panel-title">Detected Surplus Meal Batches</h2>
-            <div class="panel-subtitle">Meal sessions with &ge; 20 unconsumed portions requiring disposition review</div>
+            <h2 class="panel-title">Detected Surplus Food Batches (kg)</h2>
+            <div class="panel-subtitle">Meal sessions with &ge; {{ '%.1f'|format(surplus_threshold_kg) }} kg leftover food requiring safety review</div>
         </div>
         <span class="badge badge-pending">{{ advisories|length }} Advisories</span>
     </div>
@@ -40,7 +40,7 @@
                     <th>Date</th>
                     <th>Session</th>
                     <th>Menu Item</th>
-                    <th class="text-right">Surplus Quantity</th>
+                    <th class="text-right">Surplus Weight (kg)</th>
                     <th>Verification Status</th>
                     <th>Verified By</th>
                     <th class="text-right">Action</th>
@@ -52,7 +52,7 @@
                     <td class="num-cell" style="font-weight: 500;">{{ adv.date.strftime('%d %b %Y') }}</td>
                     <td><span class="badge badge-neutral">{{ adv.meal_type }}</span></td>
                     <td>{{ adv.record.menu_name if adv.record else 'General Surplus' }}</td>
-                    <td class="text-right" style="font-weight: 600;">{{ adv.surplus_quantity }} meals</td>
+                    <td class="text-right" style="font-weight: 600;">{{ '%.2f'|format(adv.surplus_kg) }} kg</td>
                     <td>
                         {% if adv.status == 'Safe for Donation' %}
                             <span class="badge badge-verified">Safe for Donation</span>
@@ -66,7 +66,7 @@
                     </td>
                     <td>{{ adv.verified_by or '&mdash;'|safe }}</td>
                     <td class="text-right">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="openVerifyModal('{{ adv.id }}', '{{ adv.date }}', '{{ adv.meal_type }}', '{{ adv.surplus_quantity }}')">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="openVerifyModal('{{ adv.id }}', '{{ adv.date }}', '{{ adv.meal_type }}', '{{ '%.2f'|format(adv.surplus_kg) }}')">
                             {{ icon('shield-check', 13) }}
                             <span>Update Status</span>
                         </button>
@@ -80,7 +80,7 @@
     <div class="empty-state">
         <div class="empty-state-icon">{{ icon('check-circle-2', 20) }}</div>
         <h3>No Excessive Surplus Detected</h3>
-        <p>Kitchen preparation is closely matching student demand. No high-surplus batches require review right now.</p>
+        <p>Kitchen preparation is closely matching demand. No batches (&ge; {{ '%.1f'|format(surplus_threshold_kg) }} kg) require review right now.</p>
     </div>
     {% endif %}
 </section>
@@ -110,7 +110,7 @@
             <p class="org-card-desc">Institutional food recovery network coordinating organized mess and banquet surplus pickups.</p>
             <div class="org-card-meta">
                 <div><strong>Helpline:</strong> 1800 200 9000</div>
-                <div style="color: var(--text-muted); font-size: 12px; margin-top: 2px;">Requirement: Warm meals (&gt; 60&deg;C)</div>
+                <div style="color: var(--text-muted); font-size: 12px; margin-top: 2px;">Requirement: Warm food (&gt; 60&deg;C)</div>
             </div>
         </div>
 
@@ -192,10 +192,10 @@
 
 {% block scripts %}
 <script>
-function openVerifyModal(id, date, meal, qty) {
+function openVerifyModal(id, date, meal, qtyKg) {
     document.getElementById("modal_advisory_id").value = id;
     document.getElementById("modal_batch_desc").innerText = `${date} (${meal})`;
-    document.getElementById("modal_surplus_qty").innerText = `${qty} meals`;
+    document.getElementById("modal_surplus_qty").innerText = `${qtyKg} kg`;
     document.getElementById("verifyModal").classList.add("active");
 }
 function closeVerifyModal() {

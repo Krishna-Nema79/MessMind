@@ -1,10 +1,10 @@
 @echo off
-title AI Food Waste Prediction System
+title MessMind - Daily Mess Meal Logging & Food Waste Tracking
 cd /d "%~dp0"
 
 echo ============================================================
-echo   AI-POWERED FOOD WASTE PREDICTION SYSTEM
-echo   Department of Information Science and Engineering
+echo   MESSMIND — WEIGHT-BASED FOOD WASTE TRACKING SYSTEM
+echo   35-Student Hostel Mess Management Portal
 echo ============================================================
 echo.
 echo [1/2] Activating Python environment...

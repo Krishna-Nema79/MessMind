@@ -2,7 +2,7 @@
 {% from 'macros/icons.html' import icon %}
 
 {% block title %}Waste Analytics - MessMind{% endblock %}
-{% block page_title %}Food Waste Analytics &amp; Impact Reduction{% endblock %}
+{% block page_title %}Weight-Based Food Waste Analytics (kg){% endblock %}
 
 {% block content %}
 <!-- Date-Range Filter & Report Actions -->
@@ -42,7 +42,7 @@
 </div>
 
 <!-- Top Impact KPI Strip -->
-<section class="kpi-strip" aria-label="Impact Summary">
+<section class="kpi-strip cols-5" aria-label="Impact Summary">
     <div class="kpi-cell is-primary">
         <div class="kpi-label">
             <span>Food Waste Reduction</span>
@@ -54,11 +54,20 @@
 
     <div class="kpi-cell">
         <div class="kpi-label">
-            <span>Total Food Saved (Estimated)</span>
+            <span>Total Food Saved</span>
             {{ icon('scale', 15) }}
         </div>
-        <div class="kpi-value">{{ "{:,}".format(impact.total_food_saved_kg) }} <span class="kpi-unit">kg</span></div>
-        <div class="kpi-hint">Assumes {{ impact.meal_weight_kg }} kg per portion</div>
+        <div class="kpi-value">{{ '%.2f'|format(impact.total_food_saved_kg) }} <span class="kpi-unit">kg</span></div>
+        <div class="kpi-hint">Directly measured in kg</div>
+    </div>
+
+    <div class="kpi-cell">
+        <div class="kpi-label">
+            <span>Avg Waste per Meal</span>
+            {{ icon('bar-chart-3', 15) }}
+        </div>
+        <div class="kpi-value">{{ '%.2f'|format(impact.avg_waste_per_meal_kg) }} <span class="kpi-unit">kg</span></div>
+        <div class="kpi-hint">{{ '%.2f'|format(impact.total_waste_generated_kg) }} kg total current waste</div>
     </div>
 
     <div class="kpi-cell">
@@ -75,7 +84,7 @@
             <span>Estimated CO&#8322;e Avoided</span>
             {{ icon('leaf', 15) }}
         </div>
-        <div class="kpi-value">{{ impact.co2_prevented_kg }} <span class="kpi-unit">kg</span></div>
+        <div class="kpi-value">{{ '%.1f'|format(impact.co2_prevented_kg) }} <span class="kpi-unit">kg</span></div>
         <div class="kpi-hint">{{ "{:,.0f}".format(impact.water_conserved_liters) }} L water conserved</div>
     </div>
 </section>
@@ -84,8 +93,8 @@
 <section class="panel panel-flush">
     <div class="panel-header">
         <div>
-            <h2 class="panel-title">Before vs. After Implementation Analysis</h2>
-            <div class="panel-subtitle">Comparing manual operations baseline against the current tracking period</div>
+            <h2 class="panel-title">Before vs. After Implementation Analysis (kg)</h2>
+            <div class="panel-subtitle">Comparing manual operations baseline against the current weight-tracking period (35 Hostel Residents)</div>
         </div>
         <span class="badge badge-low">Baseline Cutoff: {{ impact.baseline.cutoff_date }}</span>
     </div>
@@ -108,22 +117,28 @@
                     <td class="text-right"><span class="badge badge-neutral">Continuous</span></td>
                 </tr>
                 <tr>
-                    <td style="font-weight: 500;">Total Meals Prepared</td>
-                    <td class="text-right">{{ "{:,}".format(impact.baseline.prepared_meals) }}</td>
-                    <td class="text-right">{{ "{:,}".format(impact.current.prepared_meals) }}</td>
+                    <td style="font-weight: 500;">Total Food Prepared (kg)</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.baseline.prepared_kg) }} kg</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.current.prepared_kg) }} kg</td>
                     <td class="text-right" style="color: var(--text-muted);">&mdash;</td>
                 </tr>
                 <tr>
-                    <td style="font-weight: 500;">Total Meals Consumed</td>
-                    <td class="text-right">{{ "{:,}".format(impact.baseline.consumed_meals) }}</td>
-                    <td class="text-right">{{ "{:,}".format(impact.current.consumed_meals) }}</td>
+                    <td style="font-weight: 500;">Total Food Served (kg)</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.baseline.served_kg) }} kg</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.current.served_kg) }} kg</td>
                     <td class="text-right" style="color: var(--text-muted);">&mdash;</td>
                 </tr>
                 <tr>
-                    <td style="font-weight: 500;">Total Wasted Meals</td>
-                    <td class="text-right">{{ "{:,}".format(impact.baseline.wasted_meals) }}</td>
-                    <td class="text-right">{{ "{:,}".format(impact.current.wasted_meals) }}</td>
-                    <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ "{:,}".format(impact.meals_saved) }} meals saved</td>
+                    <td style="font-weight: 500;">Actual Leftover Food Waste (kg)</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.baseline.waste_kg) }} kg</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.current.waste_kg) }} kg</td>
+                    <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ '%.2f'|format(impact.total_food_saved_kg) }} kg saved</td>
+                </tr>
+                <tr>
+                    <td style="font-weight: 500;">Average Waste per Meal Session</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.baseline.avg_waste_per_meal_kg) }} kg</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.current.avg_waste_per_meal_kg) }} kg</td>
+                    <td class="text-right" style="color: var(--text-muted);">Per logged session</td>
                 </tr>
                 <tr>
                     <td style="font-weight: 500;">Average Waste Percentage (%)</td>
@@ -133,9 +148,9 @@
                 </tr>
                 <tr>
                     <td style="font-weight: 500;">Average Daily Waste</td>
-                    <td class="text-right">{{ impact.baseline.daily_avg_waste_kg }} kg/day</td>
-                    <td class="text-right">{{ impact.current.daily_avg_waste_kg }} kg/day</td>
-                    <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ impact.daily_reduction_kg }} kg/day</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.baseline.daily_avg_waste_kg) }} kg/day</td>
+                    <td class="text-right">{{ '%.2f'|format(impact.current.daily_avg_waste_kg) }} kg/day</td>
+                    <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ '%.2f'|format(impact.daily_reduction_kg) }} kg/day</td>
                 </tr>
             </tbody>
         </table>
@@ -148,7 +163,7 @@
         <div class="panel-header">
             <div>
                 <h2 class="panel-title">Cost Savings Calculator</h2>
-                <div class="panel-subtitle">Monetary value of food preserved from waste</div>
+                <div class="panel-subtitle">Monetary value of food waste avoided (computed directly from kg saved)</div>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="openCostCalculatorModal()">
                 {{ icon('pencil', 13) }}
@@ -199,7 +214,7 @@
                 <div class="env-icon-box">{{ icon('cloud-off', 17) }}</div>
                 <div>
                     <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary);">Estimated Greenhouse Gases Prevented</div>
-                    <div class="num" style="font-size: 17px; font-weight: 600; color: var(--text-primary); margin-top: 2px;">{{ impact.co2_prevented_kg }} kg CO&#8322;e</div>
+                    <div class="num" style="font-size: 17px; font-weight: 600; color: var(--text-primary); margin-top: 2px;">{{ '%.2f'|format(impact.co2_prevented_kg) }} kg CO&#8322;e</div>
                     <div style="font-size: 11.5px; color: var(--text-muted);">Factor: {{ impact.co2_factor }} kg CO&#8322;e per kg food waste (FAO/EPA)</div>
                 </div>
             </div>
@@ -217,7 +232,7 @@
                 <div class="env-icon-box">{{ icon('recycle', 17) }}</div>
                 <div>
                     <div style="font-size: 12px; font-weight: 500; color: var(--text-secondary);">Estimated Landfill Solid Waste Diverted</div>
-                    <div class="num" style="font-size: 17px; font-weight: 600; color: var(--text-primary); margin-top: 2px;">{{ impact.landfill_diverted_kg }} kg</div>
+                    <div class="num" style="font-size: 17px; font-weight: 600; color: var(--text-primary); margin-top: 2px;">{{ '%.2f'|format(impact.landfill_diverted_kg) }} kg</div>
                     <div style="font-size: 11.5px; color: var(--text-muted);">Avoids municipal anaerobic methane generation</div>
                 </div>
             </div>
@@ -229,8 +244,8 @@
 <section class="panel">
     <div class="panel-header">
         <div>
-            <h2 class="panel-title">Automated Food Waste Insights</h2>
-            <div class="panel-subtitle">Patterns identified across completed operational mess records</div>
+            <h2 class="panel-title">Automated Food Waste Insights (kg)</h2>
+            <div class="panel-subtitle">Patterns identified across completed weight-based mess records</div>
         </div>
     </div>
 
@@ -238,19 +253,19 @@
         <div class="insight-tile is-danger">
             <div class="insight-kicker">Highest Waste Session</div>
             <div class="insight-heading">{{ insights.highest_waste_meal }}</div>
-            <div class="insight-desc">Accounts for {{ insights.highest_waste_meal_share }}% of cumulative unconsumed kitchen portions.</div>
+            <div class="insight-desc">Generated {{ '%.2f'|format(insights.highest_waste_meal_kg) }} kg waste ({{ insights.highest_waste_meal_share }}% of total kitchen leftovers).</div>
         </div>
 
         <div class="insight-tile is-warning">
             <div class="insight-kicker">Highest Wastage Day</div>
             <div class="insight-heading">{{ insights.highest_waste_day }}</div>
-            <div class="insight-desc">Average waste rate of {{ insights.highest_waste_day_rate }}% across logged sessions on this weekday.</div>
+            <div class="insight-desc">Average waste rate of {{ insights.highest_waste_day_rate }}% (avg {{ '%.2f'|format(insights.highest_waste_day_avg_kg) }} kg/session).</div>
         </div>
 
         <div class="insight-tile">
             <div class="insight-kicker">Portioning Consistency</div>
-            <div class="insight-heading">Controlled Surpluses</div>
-            <div class="insight-desc">{{ insights.portioning_impact_note if insights.portioning_impact_note else insights.prediction_impact_note }}</div>
+            <div class="insight-heading">Controlled Waste</div>
+            <div class="insight-desc">{{ insights.portioning_impact_note }}</div>
         </div>
     </div>
 </section>
@@ -262,9 +277,9 @@
         <div class="chart-box-header">
             <div>
                 <h2 class="chart-box-title">Menu-Wise Waste Analysis (Top Menus)</h2>
-                <div class="chart-box-sub">Average unconsumed portions by dish</div>
+                <div class="chart-box-sub">Average measured waste (kg) per session by dish</div>
             </div>
-            <span class="badge badge-neutral">Menu Impact</span>
+            <span class="badge badge-neutral">Menu Impact (kg)</span>
         </div>
         <div class="chart-container">
             <canvas id="menuWasteChart"></canvas>
@@ -274,10 +289,10 @@
     <div class="chart-box">
         <div class="chart-box-header">
             <div>
-                <h2 class="chart-box-title">Waste by Meal Session</h2>
-                <div class="chart-box-sub">Share across Breakfast, Lunch, and Dinner</div>
+                <h2 class="chart-box-title">Total Waste by Meal Session (kg)</h2>
+                <div class="chart-box-sub">Share across Breakfast, Lunch, Snacks, and Dinner</div>
             </div>
-            <span class="badge badge-neutral">Sessions</span>
+            <span class="badge badge-neutral">4 Sessions</span>
         </div>
         <div class="chart-container">
             <canvas id="mealDistributionChart"></canvas>
@@ -288,10 +303,10 @@
 <div class="chart-box">
     <div class="chart-box-header">
         <div>
-            <h2 class="chart-box-title">Historical Food Waste Trend</h2>
-            <div class="chart-box-sub">Unconsumed meal portions across recent logged sessions</div>
+            <h2 class="chart-box-title">Historical Food Waste Trend (kg)</h2>
+            <div class="chart-box-sub">Measured leftover food waste (kg) across recent sessions</div>
         </div>
-        <span class="badge badge-neutral">Timeline</span>
+        <span class="badge badge-neutral">Timeline (kg)</span>
     </div>
     <div class="chart-container tall">
         <canvas id="fullWasteTrendChart"></canvas>
@@ -302,7 +317,7 @@
     <div class="empty-state">
         <div class="empty-state-icon">{{ icon('bar-chart-3', 20) }}</div>
         <h3>No Completed Meal Records for Analytics</h3>
-        <p>Analytics and trend charts require completed meal records where both preparation and actual consumption have been logged.</p>
+        <p>Analytics and trend charts require completed meal records where food prepared (kg) and leftover waste (kg) have been logged.</p>
         <a href="{{ url_for('main.entry') }}" class="btn btn-primary btn-sm">Log Completed Meal</a>
     </div>
 </div>
@@ -342,12 +357,10 @@
 {% endif %}
 <script>
 function openCostCalculatorModal() {
-    const m = document.getElementById('costModal');
-    if (m) m.classList.add('active');
+    document.getElementById('costModal')?.classList.add('active');
 }
 function closeCostCalculatorModal() {
-    const m = document.getElementById('costModal');
-    if (m) m.classList.remove('active');
+    document.getElementById('costModal')?.classList.remove('active');
 }
 document.getElementById('costModal')?.addEventListener('click', function(e) {
     if (e.target === this) closeCostCalculatorModal();
@@ -355,16 +368,12 @@ document.getElementById('costModal')?.addEventListener('click', function(e) {
 function saveCostSettings(e) {
     e.preventDefault();
     const btn = document.getElementById('saveCostBtn');
-    if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
-
-    const data = {
-        food_cost_per_kg: document.getElementById('inputFoodCost').value
-    };
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
 
     fetch('/api/impact/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
+        body: JSON.stringify({ food_cost_per_kg: document.getElementById('inputFoodCost').value })
     })
     .then(r => r.json())
     .then(res => {
@@ -372,12 +381,12 @@ function saveCostSettings(e) {
             closeCostCalculatorModal();
             window.location.reload();
         } else {
-            alert('Error updating cost: ' + res.message);
+            alert('Error: ' + res.message);
             if (btn) { btn.disabled = false; btn.innerText = 'Save & Recalculate'; }
         }
     })
     .catch(err => {
-        alert('Network error: ' + err);
+        alert('Error updating settings: ' + err);
         if (btn) { btn.disabled = false; btn.innerText = 'Save & Recalculate'; }
     });
 }

@@ -1,5 +1,5 @@
 /**
- * MESSMIND — Analytics Chart Visualizations
+ * MESSMIND — Weight-Based (kg) Analytics Chart Visualizations
  */
 
 const AN_PALETTE = {
@@ -10,6 +10,7 @@ const AN_PALETTE = {
     warning: "#925410",
     warningFill: "rgba(146, 84, 16, 0.78)",
     danger: "#B42318",
+    dangerFill: "rgba(180, 35, 24, 0.72)",
     dangerSoft: "rgba(180, 35, 24, 0.08)",
     grid: "#ECECE7",
 };
@@ -38,8 +39,8 @@ function renderMenuWasteChart(menuData) {
             labels: menuData.menus,
             datasets: [
                 {
-                    label: "Avg Wasted Meals / Session",
-                    data: menuData.avg_wastes,
+                    label: "Avg Waste / Session (kg)",
+                    data: menuData.avg_wastes_kg,
                     backgroundColor: AN_PALETTE.warningFill,
                     borderRadius: 3,
                     barThickness: 18,
@@ -55,7 +56,7 @@ function renderMenuWasteChart(menuData) {
                 tooltip: {
                     callbacks: {
                         label: function (context) {
-                            return `Avg Waste: ${context.parsed.x} meals`;
+                            return `Avg Waste: ${context.parsed.x} kg`;
                         },
                     },
                 },
@@ -65,7 +66,7 @@ function renderMenuWasteChart(menuData) {
                     beginAtZero: true,
                     grid: { color: AN_PALETTE.grid },
                     border: { display: false },
-                    title: { display: true, text: "Average Meals Wasted", font: { size: 11.5 } },
+                    title: { display: true, text: "Average Waste per Session (kg)", font: { size: 11.5 } },
                 },
                 y: {
                     grid: { display: false },
@@ -87,11 +88,12 @@ function renderMealDistributionChart(mealData) {
             labels: mealData.labels,
             datasets: [
                 {
-                    data: mealData.values,
+                    data: mealData.values_kg,
                     backgroundColor: [
                         AN_PALETTE.accentFill,
                         AN_PALETTE.brandFill,
                         AN_PALETTE.warningFill,
+                        AN_PALETTE.dangerFill,
                     ],
                     borderColor: "#FFFFFF",
                     borderWidth: 2,
@@ -108,6 +110,13 @@ function renderMealDistributionChart(mealData) {
                     position: "right",
                     labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "rectRounded", font: { size: 12 } },
                 },
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            return `${context.label}: ${context.parsed} kg`;
+                        },
+                    },
+                },
             },
         },
     });
@@ -123,8 +132,8 @@ function renderFullWasteTrendChart(trendData) {
             labels: trendData.dates,
             datasets: [
                 {
-                    label: "Wasted Meals",
-                    data: trendData.wasted_meals,
+                    label: "Measured Waste (kg)",
+                    data: trendData.waste_kg,
                     borderColor: AN_PALETTE.danger,
                     backgroundColor: AN_PALETTE.dangerSoft,
                     borderWidth: 2,
@@ -144,13 +153,20 @@ function renderFullWasteTrendChart(trendData) {
                     align: "end",
                     labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11.5 } },
                 },
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            return `Waste: ${context.parsed.y} kg`;
+                        },
+                    },
+                },
             },
             scales: {
                 y: {
                     beginAtZero: true,
                     grid: { color: AN_PALETTE.grid },
                     border: { display: false },
-                    title: { display: true, text: "Unconsumed Meals", font: { size: 11.5 } },
+                    title: { display: true, text: "Leftover Waste (kg)", font: { size: 11.5 } },
                 },
                 x: {
                     grid: { display: false },

@@ -10,122 +10,28 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
-        body {
-            background-color: var(--bg-canvas);
-            padding: 24px 16px 48px;
-        }
-        .report-toolbar {
-            max-width: 920px;
-            margin: 0 auto 16px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-        .report-sheet {
-            max-width: 920px;
-            margin: 0 auto;
-            background-color: #FFFFFF;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-md);
-            padding: 36px 40px;
-        }
-        .report-header {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 16px;
-            padding-bottom: 18px;
-            margin-bottom: 24px;
-            border-bottom: 2px solid var(--brand);
-        }
-        .report-header h1 {
-            font-size: 22px;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            color: var(--text-primary);
-            margin-bottom: 4px;
-        }
-        .report-tagline {
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 0.06em;
-            color: var(--brand);
-        }
-        .report-meta {
-            text-align: right;
-            font-size: 12.5px;
-            color: var(--text-secondary);
-            line-height: 1.55;
-        }
-        .report-section {
-            margin-bottom: 28px;
-        }
-        .report-section-title {
-            font-size: 14.5px;
-            font-weight: 600;
-            color: var(--text-primary);
-            border-left: 3px solid var(--brand);
-            padding-left: 10px;
-            margin-bottom: 12px;
-        }
-        .report-insights-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            font-size: 13px;
-            color: var(--text-secondary);
-            margin-bottom: 14px;
-            padding: 12px 14px;
-            background-color: var(--bg-subtle);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-        }
-        .signoff-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 24px;
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px dashed var(--border-strong);
-        }
-        .signoff-box {
-            text-align: center;
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
-        .signoff-line {
-            height: 36px;
-            border-bottom: 1px solid var(--border-strong);
-            margin-bottom: 8px;
-        }
+        body { background-color: var(--bg-canvas); padding: 24px 16px 48px; }
+        .report-toolbar { max-width: 920px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+        .report-sheet { max-width: 920px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 36px 40px; }
+        .report-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 2px solid var(--brand); }
+        .report-header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary); margin-bottom: 4px; }
+        .report-tagline { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: var(--brand); }
+        .report-meta { text-align: right; font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+        .report-section { margin-bottom: 28px; }
+        .report-section-title { font-size: 14.5px; font-weight: 600; color: var(--text-primary); border-left: 3px solid var(--brand); padding-left: 10px; margin-bottom: 12px; }
+        .report-insights-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; padding: 12px 14px; background-color: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+        .signoff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 40px; padding-top: 20px; border-top: 1px dashed var(--border-strong); }
+        .signoff-box { text-align: center; font-size: 12px; color: var(--text-secondary); }
+        .signoff-line { height: 36px; border-bottom: 1px solid var(--border-strong); margin-bottom: 8px; }
         @media (max-width: 720px) {
-            .report-sheet {
-                padding: 22px 18px;
-            }
-            .report-meta {
-                text-align: left;
-            }
-            .signoff-grid {
-                grid-template-columns: 1fr;
-                gap: 18px;
-            }
+            .report-sheet { padding: 22px 18px; }
+            .report-meta { text-align: left; }
+            .signoff-grid { grid-template-columns: 1fr; gap: 18px; }
         }
         @media print {
-            body {
-                background: #FFFFFF;
-                padding: 0;
-            }
-            .report-toolbar {
-                display: none !important;
-            }
-            .report-sheet {
-                border: none;
-                padding: 12px 0;
-                max-width: 100%;
-            }
+            body { background: #FFFFFF; padding: 0; }
+            .report-toolbar { display: none !important; }
+            .report-sheet { border: none; padding: 12px 0; max-width: 100%; }
         }
     </style>
 </head>
@@ -150,11 +56,11 @@
     <div class="report-sheet">
         <header class="report-header">
             <div>
-                <h1>MessMind Food Waste Audit Report</h1>
-                <div class="report-tagline">PREDICT BETTER. PREPARE SMARTER. WASTE LESS.</div>
+                <h1>MessMind Food Waste Audit Report (kg)</h1>
+                <div class="report-tagline">MEASURE ACCURATELY. LOG DAILY. WASTE LESS.</div>
             </div>
             <div class="report-meta">
-                <div><strong>Institution:</strong> College Hostel Dining Hall</div>
+                <div><strong>Institution:</strong> College Hostel Mess ({{ summary.resident_students }} Residents)</div>
                 <div><strong>Audit Date:</strong> {{ generated_at }}</div>
                 <div><strong>Baseline Cutoff:</strong> {{ summary.baseline.cutoff_date }}</div>
             </div>
@@ -169,13 +75,13 @@
             </div>
             <div class="kpi-cell" style="padding: 14px;">
                 <div class="kpi-label">Total Food Saved</div>
-                <div class="kpi-value" style="font-size: 20px;">{{ summary.total_food_saved_kg }} <span class="kpi-unit">kg</span></div>
-                <div class="kpi-hint">{{ "{:,}".format(summary.meals_saved) }} portions</div>
+                <div class="kpi-value" style="font-size: 20px;">{{ '%.2f'|format(summary.total_food_saved_kg) }} <span class="kpi-unit">kg</span></div>
+                <div class="kpi-hint">Weight saved vs. baseline</div>
             </div>
             <div class="kpi-cell" style="padding: 14px;">
                 <div class="kpi-label">Current Waste</div>
-                <div class="kpi-value" style="font-size: 20px;">{{ summary.total_waste_generated_kg }} <span class="kpi-unit">kg</span></div>
-                <div class="kpi-hint">{{ "{:,}".format(summary.current.wasted_meals) }} plates</div>
+                <div class="kpi-value" style="font-size: 20px;">{{ '%.2f'|format(summary.total_waste_generated_kg) }} <span class="kpi-unit">kg</span></div>
+                <div class="kpi-hint">Avg {{ '%.2f'|format(summary.avg_waste_per_meal_kg) }} kg/meal</div>
             </div>
             <div class="kpi-cell" style="padding: 14px;">
                 <div class="kpi-label">Money Saved</div>
@@ -184,14 +90,14 @@
             </div>
             <div class="kpi-cell" style="padding: 14px;">
                 <div class="kpi-label">Est. CO&#8322;e Avoided</div>
-                <div class="kpi-value" style="font-size: 20px;">{{ summary.co2_prevented_kg }} <span class="kpi-unit">kg</span></div>
+                <div class="kpi-value" style="font-size: 20px;">{{ '%.1f'|format(summary.co2_prevented_kg) }} <span class="kpi-unit">kg</span></div>
                 <div class="kpi-hint">{{ "{:,.0f}".format(summary.water_conserved_liters) }} L water</div>
             </div>
         </section>
 
         <!-- Section 1 -->
         <section class="report-section">
-            <h2 class="report-section-title">1. Operational Baseline vs. Implementation Period Comparison</h2>
+            <h2 class="report-section-title">1. Operational Baseline vs. Implementation Period Comparison (kg)</h2>
             <div class="table-responsive">
                 <table class="table">
                     <thead>
@@ -210,22 +116,28 @@
                             <td class="text-right">&mdash;</td>
                         </tr>
                         <tr>
-                            <td style="font-weight: 500;">Total Meals Prepared</td>
-                            <td class="text-right">{{ "{:,}".format(summary.baseline.prepared_meals) }}</td>
-                            <td class="text-right">{{ "{:,}".format(summary.current.prepared_meals) }}</td>
+                            <td style="font-weight: 500;">Total Food Prepared (kg)</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.baseline.prepared_kg) }} kg</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.current.prepared_kg) }} kg</td>
                             <td class="text-right">&mdash;</td>
                         </tr>
                         <tr>
-                            <td style="font-weight: 500;">Total Meals Consumed</td>
-                            <td class="text-right">{{ "{:,}".format(summary.baseline.consumed_meals) }}</td>
-                            <td class="text-right">{{ "{:,}".format(summary.current.consumed_meals) }}</td>
+                            <td style="font-weight: 500;">Total Food Served (kg)</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.baseline.served_kg) }} kg</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.current.served_kg) }} kg</td>
                             <td class="text-right">&mdash;</td>
                         </tr>
                         <tr>
-                            <td style="font-weight: 500;">Actual Wasted Meals</td>
-                            <td class="text-right">{{ "{:,}".format(summary.baseline.wasted_meals) }}</td>
-                            <td class="text-right">{{ "{:,}".format(summary.current.wasted_meals) }}</td>
-                            <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ "{:,}".format(summary.meals_saved) }} meals saved</td>
+                            <td style="font-weight: 500;">Actual Leftover Food Waste (kg)</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.baseline.waste_kg) }} kg</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.current.waste_kg) }} kg</td>
+                            <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ '%.2f'|format(summary.total_food_saved_kg) }} kg saved</td>
+                        </tr>
+                        <tr>
+                            <td style="font-weight: 500;">Average Waste per Meal Session</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.baseline.avg_waste_per_meal_kg) }} kg</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.current.avg_waste_per_meal_kg) }} kg</td>
+                            <td class="text-right">&mdash;</td>
                         </tr>
                         <tr>
                             <td style="font-weight: 500;">Waste Percentage (%)</td>
@@ -235,9 +147,9 @@
                         </tr>
                         <tr>
                             <td style="font-weight: 500;">Average Daily Waste</td>
-                            <td class="text-right">{{ summary.baseline.daily_avg_waste_kg }} kg/day</td>
-                            <td class="text-right">{{ summary.current.daily_avg_waste_kg }} kg/day</td>
-                            <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ summary.daily_reduction_kg }} kg/day</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.baseline.daily_avg_waste_kg) }} kg/day</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.current.daily_avg_waste_kg) }} kg/day</td>
+                            <td class="text-right" style="font-weight: 600; color: var(--brand);">-{{ '%.2f'|format(summary.daily_reduction_kg) }} kg/day</td>
                         </tr>
                     </tbody>
                 </table>
@@ -252,8 +164,7 @@
                     <thead>
                         <tr>
                             <th>Timeframe</th>
-                            <th class="text-right">Food Waste Reduced</th>
-                            <th class="text-right">Equivalent Meals</th>
+                            <th class="text-right">Food Waste Reduced (kg)</th>
                             <th class="text-right">Estimated Savings (INR)</th>
                             <th class="text-right">Est. GHG Avoided</th>
                         </tr>
@@ -261,46 +172,42 @@
                     <tbody>
                         <tr>
                             <td style="font-weight: 500;">Daily Average</td>
-                            <td class="text-right">{{ summary.daily_reduction_kg }} kg</td>
-                            <td class="text-right">{{ summary.daily_reduction_meals }} meals</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.daily_reduction_kg) }} kg</td>
                             <td class="text-right">&#8377;{{ "{:,.2f}".format(summary.daily_money_saved) }}</td>
-                            <td class="text-right">{{ "{:.1f}".format(summary.daily_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
+                            <td class="text-right">{{ "{:.2f}".format(summary.daily_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
                         </tr>
                         <tr>
                             <td style="font-weight: 500;">Weekly Progression</td>
-                            <td class="text-right">{{ summary.weekly_reduction_kg }} kg</td>
-                            <td class="text-right">{{ summary.weekly_reduction_meals }} meals</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.weekly_reduction_kg) }} kg</td>
                             <td class="text-right">&#8377;{{ "{:,.2f}".format(summary.weekly_money_saved) }}</td>
-                            <td class="text-right">{{ "{:.1f}".format(summary.weekly_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
+                            <td class="text-right">{{ "{:.2f}".format(summary.weekly_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
                         </tr>
                         <tr>
                             <td style="font-weight: 500;">Monthly Pace</td>
-                            <td class="text-right">{{ summary.monthly_reduction_kg }} kg</td>
-                            <td class="text-right">{{ summary.monthly_reduction_meals }} meals</td>
+                            <td class="text-right">{{ '%.2f'|format(summary.monthly_reduction_kg) }} kg</td>
                             <td class="text-right">&#8377;{{ "{:,.2f}".format(summary.monthly_money_saved) }}</td>
-                            <td class="text-right">{{ "{:.1f}".format(summary.monthly_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
+                            <td class="text-right">{{ "{:.2f}".format(summary.monthly_reduction_kg * summary.co2_factor) }} kg CO&#8322;e</td>
                         </tr>
                         <tr style="background-color: var(--brand-subtle);">
                             <td style="font-weight: 600;">Annualized Projection</td>
-                            <td class="text-right" style="font-weight: 600;">{{ "{:,.1f}".format(summary.daily_reduction_kg * 365) }} kg</td>
-                            <td class="text-right" style="font-weight: 600;">{{ "{:,.0f}".format(summary.daily_reduction_meals * 365) }} meals</td>
+                            <td class="text-right" style="font-weight: 600;">{{ "{:,.2f}".format(summary.daily_reduction_kg * 365) }} kg</td>
                             <td class="text-right" style="font-weight: 600; color: var(--brand);">&#8377;{{ "{:,.2f}".format(summary.annual_projected_savings) }}</td>
-                            <td class="text-right" style="font-weight: 600;">{{ "{:,.1f}".format(summary.daily_reduction_kg * 365 * summary.co2_factor) }} kg CO&#8322;e</td>
+                            <td class="text-right" style="font-weight: 600;">{{ "{:,.2f}".format(summary.daily_reduction_kg * 365 * summary.co2_factor) }} kg CO&#8322;e</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
             <p style="font-size: 11.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.5;">
-                Conversion basis: &#8377;{{ summary.cost_per_kg }}/kg food cost, {{ summary.meal_weight_kg }} kg assumed portion weight, {{ summary.co2_factor }} kg CO&#8322;e per kg food saved (FAO/EPA WARM estimate), and {{ "{:,.0f}".format(summary.water_factor) }} L water conserved per kg. Synthetic QA stress-test records are excluded.
+                Basis: Direct weight measurement (kg) across 35-resident hostel operations; &#8377;{{ summary.cost_per_kg }}/kg food cost, {{ summary.co2_factor }} kg CO&#8322;e per kg food waste avoided (FAO/EPA WARM estimate), and {{ "{:,.0f}".format(summary.water_factor) }} L water conserved per kg. Historical demonstration logs are sample/synthetic data.
             </p>
         </section>
 
         <!-- Section 3 -->
         <section class="report-section">
-            <h2 class="report-section-title">3. Empirical Food Waste Insights &amp; Menu Audit</h2>
+            <h2 class="report-section-title">3. Weight-Based Food Waste Insights &amp; Menu Audit</h2>
             <div class="report-insights-list">
-                <div><strong>High-Waste Session:</strong> {{ insights.highest_waste_meal }} ({{ insights.highest_waste_meal_share }}% of cumulative discarded portions).</div>
-                <div><strong>Peak Waste Day:</strong> {{ insights.highest_waste_day }} ({{ insights.highest_waste_day_rate }}% average waste rate).</div>
+                <div><strong>High-Waste Session:</strong> {{ insights.highest_waste_meal }} ({{ '%.2f'|format(insights.highest_waste_meal_kg) }} kg total, {{ insights.highest_waste_meal_share }}% of kitchen leftovers).</div>
+                <div><strong>Peak Waste Day:</strong> {{ insights.highest_waste_day }} ({{ insights.highest_waste_day_rate }}% average waste rate, {{ '%.2f'|format(insights.highest_waste_day_avg_kg) }} kg/session).</div>
                 <div><strong>Portion Planning Consistency:</strong> {{ insights.portioning_impact_note }}</div>
             </div>
 
@@ -309,7 +216,8 @@
                     <thead>
                         <tr>
                             <th>Top Wasted Menu Items</th>
-                            <th class="text-right">Unconsumed Meals</th>
+                            <th class="text-right">Total Waste (kg)</th>
+                            <th class="text-right">Avg Waste / Session</th>
                             <th class="text-right">Avg Waste %</th>
                             <th class="text-right">Sessions Logged</th>
                         </tr>
@@ -318,7 +226,8 @@
                         {% for m in insights.top_wasted_menus %}
                         <tr>
                             <td style="font-weight: 500;">{{ m.menu_name }}</td>
-                            <td class="text-right">{{ "{:,}".format(m.total_waste_meals) }} meals</td>
+                            <td class="text-right">{{ '%.2f'|format(m.total_waste_kg) }} kg</td>
+                            <td class="text-right">{{ '%.2f'|format(m.avg_waste_kg) }} kg</td>
                             <td class="text-right">{{ m.avg_waste_pct }}%</td>
                             <td class="text-right">{{ m.occurrences }} sessions</td>
                         </tr>
@@ -332,7 +241,7 @@
             <div class="signoff-box">
                 <div class="signoff-line"></div>
                 <strong>Mess Supervisor / In-Charge</strong>
-                <div>Dayananda Sagar College of Engg.</div>
+                <div>Hostel Mess Operations</div>
             </div>
             <div class="signoff-box">
                 <div class="signoff-line"></div>
@@ -342,7 +251,7 @@
             <div class="signoff-box">
                 <div class="signoff-line"></div>
                 <strong>Hostel Warden / Administrator</strong>
-                <div>Student Residential Life</div>
+                <div>Dayananda Sagar College of Engg.</div>
             </div>
         </footer>
     </div>

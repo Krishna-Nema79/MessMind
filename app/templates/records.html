@@ -2,16 +2,17 @@
 {% from 'macros/icons.html' import icon %}
 
 {% block title %}Historical Records - MessMind{% endblock %}
-{% block page_title %}Historical Mess Records{% endblock %}
+{% block page_title %}Historical Mess Records (kg){% endblock %}
 
 {% block content %}
 <div class="panel panel-flush">
     <div class="panel-header">
         <div>
-            <h2 class="panel-title">Previous Mess Consumption Logs</h2>
+            <h2 class="panel-title">Previous Mess Weight Logs</h2>
             <div class="panel-subtitle">
                 {% if pagination %}
-                    Showing page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} records total)
+                    Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} records) &bull;
+                    Filtered Waste: <strong>{{ '%.2f'|format(filtered_waste_kg) }} kg</strong> (Avg <strong>{{ '%.2f'|format(filtered_avg_waste_kg) }} kg/meal</strong>)
                 {% else %}
                     Showing {{ records|length }} records stored in database
                 {% endif %}
@@ -47,15 +48,15 @@
                     <label class="form-label" for="filter_meal">Meal Session</label>
                     <select class="form-control" id="filter_meal" name="meal_type">
                         <option value="">All Sessions</option>
-                        <option value="Breakfast" {% if filter_meal == 'Breakfast' %}selected{% endif %}>Breakfast</option>
-                        <option value="Lunch" {% if filter_meal == 'Lunch' %}selected{% endif %}>Lunch</option>
-                        <option value="Dinner" {% if filter_meal == 'Dinner' %}selected{% endif %}>Dinner</option>
+                        {% for session_opt in ('Breakfast', 'Lunch', 'Snacks', 'Dinner') %}
+                        <option value="{{ session_opt }}" {% if filter_meal == session_opt %}selected{% endif %}>{{ session_opt }}</option>
+                        {% endfor %}
                     </select>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label" for="search_menu">Search Menu</label>
-                    <input type="text" class="form-control" id="search_menu" name="q" placeholder="e.g. Biryani" value="{{ search_q or '' }}">
+                    <input type="text" class="form-control" id="search_menu" name="q" placeholder="e.g. Rajma or Samosa" value="{{ search_q or '' }}">
                 </div>
 
                 <div style="display: flex; gap: 8px;">
@@ -78,10 +79,9 @@
                     <th>Date</th>
                     <th>Session</th>
                     <th>Menu Served</th>
-                    <th class="text-right">Attd.</th>
-                    <th class="text-right">Prep.</th>
-                    <th class="text-right">Consumed</th>
-                    <th class="text-right">Waste</th>
+                    <th class="text-right">Prepared (kg)</th>
+                    <th class="text-right">Served (kg)</th>
+                    <th class="text-right">Waste (kg)</th>
                     <th class="text-right">Waste %</th>
                     <th>Status</th>
                     <th class="text-right">Actions</th>
@@ -99,22 +99,21 @@
                         <span class="badge badge-neutral">{{ r.meal_type }}</span>
                     </td>
                     <td>{{ r.menu_name }}</td>
-                    <td class="text-right">{{ r.attendance }}</td>
-                    <td class="text-right">{{ r.prepared_meals }}</td>
+                    <td class="text-right">{{ '%.2f'|format(r.food_prepared_kg) }} kg</td>
                     <td class="text-right">
-                        {% if r.consumed_meals is not none %}
-                            {{ r.consumed_meals }}
+                        {% if r.food_served_kg is not none %}
+                            {{ '%.2f'|format(r.food_served_kg) }} kg
                         {% else %}
-                            <span class="badge badge-pending">Ongoing</span>
+                            <span style="color: var(--text-muted);">&mdash;</span>
                         {% endif %}
                     </td>
                     <td class="text-right">
-                        {% if r.wasted_meals is not none %}
-                            <span style="font-weight: 600; color: {% if r.wasted_meals > 30 %}var(--danger){% else %}var(--text-primary){% endif %};">
-                                {{ r.wasted_meals }}
+                        {% if r.food_waste_kg is not none %}
+                            <span style="font-weight: 600; color: {% if r.food_waste_kg >= 2.5 %}var(--danger){% else %}var(--text-primary){% endif %};">
+                                {{ '%.2f'|format(r.food_waste_kg) }} kg
                             </span>
                         {% else %}
-                            <span style="color: var(--text-muted);">&mdash;</span>
+                            <span class="badge badge-pending">Ongoing</span>
                         {% endif %}
                     </td>
                     <td class="text-right">
@@ -127,9 +126,7 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% if r.is_qa_record %}
-                            <span class="badge badge-medium" title="Excluded from Impact KPIs">QA Stress Test</span>
-                        {% elif r.consumed_meals is not none %}
+                        {% if r.food_waste_kg is not none %}
                             {% if r.waste_percentage <= 10 %}
                                 <span class="badge badge-low">Optimal</span>
                             {% elif r.waste_percentage <= 20 %}

@@ -1,9 +1,9 @@
 """
 =============================================================================
-AI-POWERED FOOD WASTE PREDICTION SYSTEM
+MESSMIND — DAILY MESS MEAL LOGGING & FOOD WASTE TRACKING SYSTEM
 Module: database/init_db.py
 Description: Standalone CLI database initialization script for SQLite/MySQL.
-Ensures non-destructive table creation and optional seed data population.
+Ensures non-destructive table creation and optional 35-student sample seeding.
 =============================================================================
 """
 
@@ -19,13 +19,13 @@ from sqlalchemy import text
 from app import create_app
 from app.config import Config
 from app.extensions import db
-from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory, SystemSetting
-from database.seed_data import seed_database
+from app.models.mess_record import MessRecord, SurplusAdvisory, SystemSetting
+from database.seed_data import seed_database, generate_35_student_dataset
 
 
-def init_database(seed: bool = False):
+def init_database(seed: bool = False, reset: bool = False):
     print("=" * 65)
-    print("🛠️ DATABASE INITIALIZATION UTILITY")
+    print("🛠️ MESSMIND DATABASE INITIALIZATION UTILITY")
     print("=" * 65)
 
     info = Config.get_db_info()
@@ -36,32 +36,27 @@ def init_database(seed: bool = False):
     app = create_app()
     with app.app_context():
         try:
-            # 1. Connection check
             with db.engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             print("✅ Connection check passed!")
 
-            # 2. Non-destructive table creation
             db.create_all()
-            print("✅ Schema verification: All tables (mess_records, prediction_logs, surplus_advisories) exist.")
+            print("✅ Schema verification: All tables (mess_records, surplus_advisories, system_settings) exist.")
 
-            # 3. Existing record audit
             record_count = MessRecord.query.count()
-            prediction_count = PredictionLog.query.count()
             advisory_count = SurplusAdvisory.query.count()
 
-            print(f"📊 Current Database Counts:")
+            print("📊 Current Database Counts:")
             print(f"   • Mess Daily Records : {record_count}")
-            print(f"   • Prediction Logs    : {prediction_count}")
             print(f"   • Surplus Advisories : {advisory_count}")
 
-            # 4. Optional seeding
-            if seed:
-                print("\n🌱 Seeding requested...")
-                seed_database(limit_records=180)
-            elif record_count == 0:
-                print("\nℹ️ Database is empty. Seeding with sample data for demonstration...")
-                seed_database(limit_records=180)
+            if reset:
+                print("\n♻️ Regenerating 35-student CSV and resetting sample database...")
+                generate_35_student_dataset()
+                seed_database(limit_records=240, force_reset=True)
+            elif seed or record_count == 0:
+                print("\n🌱 Seeding 35-student weight-based (kg) sample records...")
+                seed_database(limit_records=240)
 
             print("-" * 65)
             print("🎉 Database is ready for operations!")
@@ -73,7 +68,8 @@ def init_database(seed: bool = False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Initialize Food Waste Prediction Database.")
-    parser.add_argument("--seed", action="store_true", help="Force populate database with sample records")
+    parser = argparse.ArgumentParser(description="Initialize MessMind Weight-Based Database.")
+    parser.add_argument("--seed", action="store_true", help="Populate empty database with 35-student sample records")
+    parser.add_argument("--reset", action="store_true", help="Regenerate sample dataset and reset seeded database")
     args = parser.parse_args()
-    init_database(seed=args.seed)
+    init_database(seed=args.seed, reset=args.reset)

@@ -1,4 +1,24 @@
-# Models package
-from .mess_record import MessRecord, PredictionLog, SurplusAdvisory, SystemSetting
+"""
+=============================================================================
+MESSMIND — DAILY MESS MEAL LOGGING & FOOD WASTE TRACKING SYSTEM
+Module: app/models/__init__.py
+=============================================================================
+"""
 
-__all__ = ["MessRecord", "PredictionLog", "SurplusAdvisory", "SystemSetting"]
+from app.models.mess_record import (
+    MessRecord,
+    SurplusAdvisory,
+    SystemSetting,
+    VALID_MEAL_SESSIONS,
+    DEFAULT_RESIDENT_STUDENTS,
+    SURPLUS_THRESHOLD_KG,
+)
+
+__all__ = [
+    "MessRecord",
+    "SurplusAdvisory",
+    "SystemSetting",
+    "VALID_MEAL_SESSIONS",
+    "DEFAULT_RESIDENT_STUDENTS",
+    "SURPLUS_THRESHOLD_KG",
+]

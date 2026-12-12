@@ -1,5 +1,5 @@
 /**
- * MESSMIND — Dashboard Chart.js Analytics & Segmented Tab Workspace
+ * MESSMIND — Dashboard Chart.js Weight-Based (kg) Analytics & Tab Workspace
  */
 
 const MM_PALETTE = {
@@ -34,11 +34,10 @@ document.addEventListener("DOMContentLoaded", function () {
         } else if (targetId === "tab-monthly" && !initializedTabs["tab-monthly"]) {
             initializedTabs["tab-monthly"] = true;
             renderMonthlyReductionChart(impactChartsPayload.monthly_reduction);
-            renderActualVsPredictedChart(impactChartsPayload.actual_vs_predicted);
+            renderPrepWasteTrendChart(impactChartsPayload.prep_vs_waste);
         }
     }
 
-    // 1. Segmented Chart View Switcher (lazy-initializes hidden Chart.js tabs cleanly)
     const tabButtons = document.querySelectorAll("[data-chart-tab]");
     const tabPanes = document.querySelectorAll(".chart-tab-pane");
 
@@ -74,7 +73,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
-    // 2. Fetch Core Operations Chart Data
     fetch("/api/chart-data")
         .then((response) => response.json())
         .then((data) => {
@@ -85,7 +83,6 @@ document.addEventListener("DOMContentLoaded", function () {
         })
         .catch((error) => console.error("Error loading core chart data:", error));
 
-    // 3. Fetch Impact & Reduction Visualizations Data (rendered on demand when tab opens)
     const impactParams = window.location.search || "";
     fetch("/api/impact/charts" + impactParams)
         .then((response) => response.json())
@@ -130,13 +127,12 @@ function renderConsumptionChart(data) {
     const ctx = document.getElementById("consumptionChart");
     if (!ctx) return;
 
-    const opts = baseChartOptions("Meal Portions");
+    const opts = baseChartOptions("Weight (kg)");
     opts.plugins.tooltip = {
         callbacks: {
             afterLabel: function (context) {
                 const idx = context.dataIndex;
-                const waste = data.prepared[idx] - data.consumed[idx];
-                return `Unconsumed: ${waste} meals (${data.waste_percentages[idx]}%)`;
+                return `Measured Waste: ${data.waste_kg[idx]} kg (${data.waste_percentages[idx]}%)`;
             },
         },
     };
@@ -147,16 +143,16 @@ function renderConsumptionChart(data) {
             labels: data.dates,
             datasets: [
                 {
-                    label: "Prepared",
-                    data: data.prepared,
+                    label: "Food Prepared (kg)",
+                    data: data.prepared_kg,
                     backgroundColor: MM_PALETTE.accentFill,
                     borderRadius: 3,
                     barPercentage: 0.72,
                 },
                 {
-                    label: "Consumed",
-                    data: data.consumed,
-                    backgroundColor: MM_PALETTE.brandFill,
+                    label: "Actual Waste (kg)",
+                    data: data.waste_kg,
+                    backgroundColor: MM_PALETTE.dangerFill,
                     borderRadius: 3,
                     barPercentage: 0.72,
                 },
@@ -205,8 +201,8 @@ function renderBaselineVsCurrentChart(data) {
         callbacks: {
             afterLabel: function (context) {
                 const idx = context.dataIndex;
-                const kg = context.datasetIndex === 0 ? data.baseline_daily_kg[idx] : data.current_daily_kg[idx];
-                return `Daily Average: ${kg} kg`;
+                const kg = context.datasetIndex === 0 ? data.baseline_avg_kg[idx] : data.current_avg_kg[idx];
+                return `Avg / Session: ${kg} kg`;
             },
         },
     };
@@ -336,16 +332,16 @@ function renderMonthlyReductionChart(data) {
     });
 }
 
-function renderActualVsPredictedChart(data) {
-    const ctx = document.getElementById("actualVsPredictedChart");
+function renderPrepWasteTrendChart(data) {
+    const ctx = document.getElementById("prepWasteTrendChart");
     if (!ctx || !data) return;
 
-    const opts = baseChartOptions("Meals");
-    opts.scales.y.beginAtZero = false;
+    const opts = baseChartOptions("Weight (kg)");
+    opts.scales.y.beginAtZero = true;
     opts.plugins.tooltip = {
         callbacks: {
             afterLabel: function (context) {
-                return `Unconsumed: ${data.wasted_meals[context.dataIndex]} meals`;
+                return `Measured Waste: ${data.waste_kg[context.dataIndex]} kg`;
             },
         },
     };
@@ -356,16 +352,16 @@ function renderActualVsPredictedChart(data) {
             labels: data.labels,
             datasets: [
                 {
-                    label: "Prepared",
-                    data: data.prepared_meals,
+                    label: "Prepared (kg)",
+                    data: data.prepared_kg,
                     borderColor: MM_PALETTE.accent,
                     backgroundColor: "transparent",
                     borderWidth: 2,
                     pointRadius: 2.5,
                 },
                 {
-                    label: "Consumed",
-                    data: data.consumed_meals,
+                    label: "Served (kg)",
+                    data: data.served_kg,
                     borderColor: MM_PALETTE.brand,
                     backgroundColor: MM_PALETTE.brandSoft,
                     borderWidth: 2,
@@ -373,13 +369,13 @@ function renderActualVsPredictedChart(data) {
                     pointRadius: 2.5,
                 },
                 {
-                    label: "Wasted",
-                    data: data.wasted_meals,
-                    borderColor: MM_PALETTE.warning,
+                    label: "Waste (kg)",
+                    data: data.waste_kg,
+                    borderColor: MM_PALETTE.danger,
                     backgroundColor: "transparent",
-                    borderWidth: 1.5,
+                    borderWidth: 1.8,
                     borderDash: [4, 4],
-                    pointRadius: 2,
+                    pointRadius: 2.5,
                 },
             ],
         },

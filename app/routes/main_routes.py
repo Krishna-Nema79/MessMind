@@ -1,10 +1,9 @@
 """
 =============================================================================
-AI-POWERED FOOD WASTE PREDICTION SYSTEM
+MESSMIND — DAILY MESS MEAL LOGGING & FOOD WASTE TRACKING SYSTEM
 Module: app/routes/main_routes.py
-Description: Main UI routes for Dashboard, Data Entry, Prediction,
-Analytics, Records, and Surplus Food Advisory with robust validation,
-security sanitization, and database pagination.
+Description: Main UI routes for Dashboard, Weight-Based Daily Entry (kg),
+Analytics, Impact Audit Report, Records, and Surplus Food Advisory.
 =============================================================================
 """
 
@@ -13,10 +12,18 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models.mess_record import MessRecord, SurplusAdvisory, SystemSetting
+from app.models.mess_record import (
+    MessRecord,
+    SurplusAdvisory,
+    VALID_MEAL_SESSIONS,
+    DEFAULT_RESIDENT_STUDENTS,
+    SURPLUS_THRESHOLD_KG,
+)
 from app.services.impact_tracker import ImpactTracker
 
 main_bp = Blueprint("main", __name__)
+
+MAX_MEAL_WEIGHT_KG = 500.0
 
 
 @main_bp.route("/")
@@ -27,92 +34,114 @@ def index():
 
 @main_bp.route("/dashboard")
 def dashboard():
-    """SaaS Dashboard view with live KPI cards, Impact Overview, and Chart.js graphs."""
+    """Operations Dashboard displaying weight-based (kg) totals, averages, and trends."""
     total_records = MessRecord.query.count()
-    completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
-    ongoing_records = MessRecord.query.filter(MessRecord.consumed_meals.is_(None)).count()
-
-    # Operational metrics (excluding synthetic QA stress tests)
-    op_filter = (MessRecord.id != 186, MessRecord.prepared_meals <= 1000)
+    completed_records = MessRecord.query.filter(MessRecord.food_waste_kg.isnot(None)).count()
+    ongoing_records = MessRecord.query.filter(MessRecord.food_waste_kg.is_(None)).count()
 
     if total_records > 0:
-        total_prepared = db.session.query(func.sum(MessRecord.prepared_meals)).filter(*op_filter).scalar() or 0
-        total_consumed = db.session.query(func.sum(MessRecord.consumed_meals)).filter(MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
-        total_wasted = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.wasted_meals.isnot(None), *op_filter).scalar() or 0
-        completed_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
-        waste_pct = round((total_wasted / completed_prep) * 100, 2) if completed_prep > 0 else 0.0
+        total_prepared_kg = round(
+            float(db.session.query(func.sum(MessRecord.food_prepared_kg)).scalar() or 0.0), 2
+        )
+        total_served_kg = round(
+            float(
+                db.session.query(func.sum(MessRecord.food_served_kg))
+                .filter(MessRecord.food_served_kg.isnot(None))
+                .scalar()
+                or 0.0
+            ),
+            2,
+        )
+        total_waste_kg = round(
+            float(
+                db.session.query(func.sum(MessRecord.food_waste_kg))
+                .filter(MessRecord.food_waste_kg.isnot(None))
+                .scalar()
+                or 0.0
+            ),
+            2,
+        )
+        completed_prep_kg = float(
+            db.session.query(func.sum(MessRecord.food_prepared_kg))
+            .filter(MessRecord.food_waste_kg.isnot(None))
+            .scalar()
+            or 0.0
+        )
+        waste_pct = round((total_waste_kg / completed_prep_kg) * 100.0, 2) if completed_prep_kg > 0 else 0.0
+        avg_waste_per_meal_kg = round(total_waste_kg / completed_records, 2) if completed_records > 0 else 0.0
     else:
-        total_prepared = 0
-        total_consumed = 0
-        total_wasted = 0
+        total_prepared_kg = 0.0
+        total_served_kg = 0.0
+        total_waste_kg = 0.0
         waste_pct = 0.0
+        avg_waste_per_meal_kg = 0.0
 
     stats = {
-        "total_prepared": total_prepared,
-        "total_consumed": total_consumed,
-        "total_wasted": total_wasted,
+        "total_prepared_kg": total_prepared_kg,
+        "total_served_kg": total_served_kg,
+        "total_waste_kg": total_waste_kg,
+        "avg_waste_per_meal_kg": avg_waste_per_meal_kg,
         "waste_percentage": waste_pct,
         "total_records": total_records,
         "completed_records": completed_records,
         "ongoing_records": ongoing_records,
     }
 
-    # Food Waste Reduction & Impact Tracking Summary
     impact_summary = ImpactTracker.calculate_summary()
     insights = ImpactTracker.get_insights()
 
-    # Get recent 8 mess logs
     recent_records = (
         MessRecord.query.order_by(MessRecord.record_date.desc(), MessRecord.id.desc())
         .limit(8)
         .all()
     )
 
-    # Meal-wise operational breakdown (Breakfast, Lunch, Dinner)
+    # Meal-wise operational breakdown across all 4 sessions (Breakfast, Lunch, Snacks, Dinner)
     meal_rows = (
         db.session.query(
             MessRecord.meal_type,
             func.count(MessRecord.id),
-            func.sum(MessRecord.prepared_meals),
-            func.sum(MessRecord.consumed_meals),
-            func.sum(MessRecord.wasted_meals),
+            func.sum(MessRecord.food_prepared_kg),
+            func.sum(MessRecord.food_served_kg),
+            func.sum(MessRecord.food_waste_kg),
         )
-        .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
+        .filter(MessRecord.food_waste_kg.isnot(None))
         .group_by(MessRecord.meal_type)
         .all()
     )
     meal_map = {row[0]: row for row in meal_rows}
     meal_breakdown = []
-    for session_name in ("Breakfast", "Lunch", "Dinner"):
+    for session_name in VALID_MEAL_SESSIONS:
         row = meal_map.get(session_name)
         if row and (row[2] or 0) > 0:
-            prep = int(row[2] or 0)
-            cons = int(row[3] or 0)
-            waste = int(row[4] or 0)
-            pct = round((waste / prep) * 100, 1)
+            sessions = int(row[1])
+            prep_kg = round(float(row[2] or 0.0), 2)
+            served_kg = round(float(row[3] or 0.0), 2)
+            waste_kg = round(float(row[4] or 0.0), 2)
+            avg_kg = round(waste_kg / sessions, 2) if sessions > 0 else 0.0
+            pct = round((waste_kg / prep_kg) * 100.0, 1) if prep_kg > 0 else 0.0
             meal_breakdown.append({
                 "meal_type": session_name,
-                "sessions": int(row[1]),
-                "prepared": prep,
-                "consumed": cons,
-                "wasted": waste,
+                "sessions": sessions,
+                "prepared_kg": prep_kg,
+                "served_kg": served_kg,
+                "waste_kg": waste_kg,
+                "avg_waste_kg": avg_kg,
                 "waste_pct": pct,
             })
 
     # Today's or Latest Service Day snapshot
     today_dt = date.today()
     today_records = (
-        MessRecord.query.filter(MessRecord.record_date == today_dt, *op_filter)
+        MessRecord.query.filter(MessRecord.record_date == today_dt)
         .order_by(MessRecord.id.asc())
         .all()
     )
     is_today_data = len(today_records) > 0
-    latest_date = today_dt if is_today_data else (
-        db.session.query(func.max(MessRecord.record_date)).filter(*op_filter).scalar()
-    )
+    latest_date = today_dt if is_today_data else db.session.query(func.max(MessRecord.record_date)).scalar()
     if not is_today_data and latest_date:
         today_records = (
-            MessRecord.query.filter(MessRecord.record_date == latest_date, *op_filter)
+            MessRecord.query.filter(MessRecord.record_date == latest_date)
             .order_by(MessRecord.id.asc())
             .all()
         )
@@ -130,88 +159,141 @@ def dashboard():
     )
 
 
+def _sync_surplus_advisory(record: MessRecord):
+    """Creates or updates a SurplusAdvisory if actual food waste reaches the kg threshold."""
+    if record.food_waste_kg is not None and record.food_waste_kg >= SURPLUS_THRESHOLD_KG:
+        existing_advisory = SurplusAdvisory.query.filter_by(record_id=record.id).first()
+        if existing_advisory:
+            existing_advisory.surplus_kg = record.food_waste_kg
+            existing_advisory.date = record.record_date
+            existing_advisory.meal_type = record.meal_type
+        else:
+            advisory = SurplusAdvisory(
+                record_id=record.id,
+                date=record.record_date,
+                meal_type=record.meal_type,
+                surplus_kg=record.food_waste_kg,
+                status="Pending Review",
+                food_safety_verified=False,
+                advisory_notes=(
+                    f"Flagged automatically from kitchen log ({record.food_waste_kg:.2f} kg leftover) "
+                    f"for {record.menu_name}."
+                ),
+            )
+            db.session.add(advisory)
+        return True
+    return False
+
+
 @main_bp.route("/entry", methods=["GET", "POST"])
 def entry():
-    """Daily Data Entry form handling with duplicate prevention and boundary validation."""
+    """Daily Weight-Based Data Entry form handling (kg) with validation and duplicate protection."""
     today_str = date.today().strftime("%Y-%m-%d")
 
     prefill_date = request.args.get("date", today_str)
     prefill_meal = request.args.get("meal", "Lunch")
     prefill_menu = request.args.get("menu", "")
-    prefill_att = request.args.get("att", "")
     prefill_prep = request.args.get("prep", "")
+    prefill_served = request.args.get("served", "")
+    prefill_waste = request.args.get("waste", "")
+    prefill_notes = request.args.get("notes", "")
 
     if request.method == "POST":
-        try:
-            record_date_raw = request.form.get("record_date")
-            meal_type = request.form.get("meal_type")
-            menu_name = request.form.get("menu_name", "").strip()
-            attendance_raw = request.form.get("attendance")
-            prepared_meals_raw = request.form.get("prepared_meals")
-            consumed_meals_raw = request.form.get("consumed_meals", "").strip()
-            notes = request.form.get("notes", "").strip()
+        record_date_raw = request.form.get("record_date", "").strip()
+        meal_type = request.form.get("meal_type", "").strip()
+        menu_name = request.form.get("menu_name", "").strip()
+        prepared_raw = request.form.get("food_prepared_kg", "").strip()
+        served_raw = request.form.get("food_served_kg", "").strip()
+        waste_raw = request.form.get("food_waste_kg", "").strip()
+        notes = request.form.get("notes", "").strip()
 
-            # 1. Required fields presence check
-            if not record_date_raw or not meal_type or not menu_name or not attendance_raw or not prepared_meals_raw:
-                flash("Please fill in all required fields (Date, Meal, Menu, Attendance, Prepared).", "danger")
-                return render_template("entry.html", today_str=today_str)
+        def _rerender_form():
+            return render_template(
+                "entry.html",
+                today_str=record_date_raw or today_str,
+                prefill_meal=meal_type or "Lunch",
+                prefill_menu=menu_name,
+                prefill_prep=prepared_raw,
+                prefill_served=served_raw,
+                prefill_waste=waste_raw,
+                prefill_notes=notes,
+                valid_sessions=VALID_MEAL_SESSIONS,
+            )
+
+        try:
+            # 1. Required fields check
+            if not record_date_raw or not meal_type or not menu_name or not prepared_raw:
+                flash("Please fill in all required fields (Date, Meal Session, Menu, Food Prepared kg).", "danger")
+                return _rerender_form()
+
+            if meal_type not in VALID_MEAL_SESSIONS:
+                flash("Validation Error: Please select a valid meal session (Breakfast, Lunch, Snacks, or Dinner).", "danger")
+                return _rerender_form()
 
             # 2. Date parsing validation
             try:
                 record_date = datetime.strptime(record_date_raw, "%Y-%m-%d").date()
             except ValueError:
                 flash("Validation Error: Invalid date format. Please use YYYY-MM-DD.", "danger")
-                return render_template("entry.html", today_str=today_str)
+                return _rerender_form()
 
-            # 3. Numeric bounds validation
-            attendance = int(attendance_raw)
-            prepared_meals = int(prepared_meals_raw)
+            # 3. Weight validation (allow decimals such as 2.5 or 0.75; disallow negatives)
+            try:
+                food_prepared_kg = round(float(prepared_raw), 2)
+            except ValueError:
+                flash("Validation Error: Food prepared weight must be a valid number in kg.", "danger")
+                return _rerender_form()
 
-            if attendance <= 0 or prepared_meals <= 0:
-                flash("Validation Error: Attendance and Prepared Meals must be greater than zero.", "danger")
-                return render_template("entry.html", today_str=today_str)
+            if food_prepared_kg <= 0:
+                flash("Validation Error: Food prepared weight must be greater than zero kg.", "danger")
+                return _rerender_form()
 
-            if attendance > 5000 or prepared_meals > 5000:
-                flash("Validation Error: Attendance and Prepared Meals exceed standard hostel limits (max 5,000).", "danger")
-                return render_template("entry.html", today_str=today_str)
+            if food_prepared_kg > MAX_MEAL_WEIGHT_KG:
+                flash(f"Validation Error: Food prepared weight exceeds hostel limit ({MAX_MEAL_WEIGHT_KG:.0f} kg).", "danger")
+                return _rerender_form()
 
-            # 4. Duplicate submission check (One record per session per day)
+            # Optional: Food served (kg)
+            if served_raw != "":
+                try:
+                    food_served_kg = round(float(served_raw), 2)
+                except ValueError:
+                    flash("Validation Error: Food served weight must be a valid number in kg.", "danger")
+                    return _rerender_form()
+                if food_served_kg < 0:
+                    flash("Validation Error: Food served weight cannot be negative.", "danger")
+                    return _rerender_form()
+                if food_served_kg > food_prepared_kg:
+                    flash("Validation Error: Food served (kg) cannot exceed food prepared (kg).", "danger")
+                    return _rerender_form()
+            else:
+                food_served_kg = None
+
+            # Optional if ongoing, otherwise directly weighed leftover waste (kg)
+            if waste_raw != "":
+                try:
+                    food_waste_kg = round(float(waste_raw), 2)
+                except ValueError:
+                    flash("Validation Error: Actual leftover waste weight must be a valid number in kg.", "danger")
+                    return _rerender_form()
+                if food_waste_kg < 0:
+                    flash("Validation Error: Food waste weight cannot be negative.", "danger")
+                    return _rerender_form()
+                if food_waste_kg > food_prepared_kg:
+                    flash("Validation Error: Leftover waste (kg) cannot exceed food prepared (kg).", "danger")
+                    return _rerender_form()
+            else:
+                food_waste_kg = None
+
+            # 4. Duplicate check (One record per session per day)
             existing_duplicate = MessRecord.query.filter_by(record_date=record_date, meal_type=meal_type).first()
             if existing_duplicate:
                 flash(
                     f"Duplicate Notice: A log for {meal_type} on {record_date} already exists (Record #{existing_duplicate.id}). "
                     "Redirected to edit page to update the existing record.",
-                    "warning"
+                    "warning",
                 )
                 return redirect(url_for("main.edit_record", record_id=existing_duplicate.id))
 
-            # 5. Consumed meals validation
-            if consumed_meals_raw != "":
-                consumed_meals = int(consumed_meals_raw)
-                if consumed_meals < 0:
-                    flash("Validation Error: Consumed meals cannot be negative!", "danger")
-                    return render_template(
-                        "entry.html",
-                        today_str=prefill_date,
-                        prefill_meal=meal_type,
-                        prefill_menu=menu_name,
-                        prefill_att=attendance,
-                        prefill_prep=prepared_meals,
-                    )
-                if consumed_meals > prepared_meals:
-                    flash("Validation Error: Consumed meals cannot exceed prepared meals!", "danger")
-                    return render_template(
-                        "entry.html",
-                        today_str=prefill_date,
-                        prefill_meal=meal_type,
-                        prefill_menu=menu_name,
-                        prefill_att=attendance,
-                        prefill_prep=prepared_meals,
-                    )
-            else:
-                consumed_meals = None
-
-            # Day of week
             days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             day_name = days[record_date.weekday()]
 
@@ -220,88 +302,90 @@ def entry():
                 day_of_week=day_name,
                 meal_type=meal_type,
                 menu_name=menu_name,
-                attendance=attendance,
-                prepared_meals=prepared_meals,
-                consumed_meals=consumed_meals,
+                resident_students=DEFAULT_RESIDENT_STUDENTS,
+                food_prepared_kg=food_prepared_kg,
+                food_served_kg=food_served_kg,
+                food_waste_kg=food_waste_kg,
                 notes=notes,
             )
-            # Compute actual waste
             record.calculate_waste()
 
             db.session.add(record)
             db.session.commit()
 
-            # Auto-flag surplus advisory ONLY IF actual waste is known and high (>= 20 portions)
-            if record.wasted_meals is not None and record.wasted_meals >= 20:
-                advisory = SurplusAdvisory(
-                    record_id=record.id,
-                    date=record_date,
-                    meal_type=meal_type,
-                    surplus_quantity=record.wasted_meals,
-                    status="Pending Review",
-                    food_safety_verified=False,
-                    advisory_notes=f"Flagged automatically from kitchen log for {menu_name}."
-                )
-                db.session.add(advisory)
+            flagged = _sync_surplus_advisory(record)
+            if flagged:
                 db.session.commit()
-                flash(f"Record #{record.id} saved! High surplus ({record.wasted_meals} meals) flagged for safety review in Surplus Advisory.", "warning")
-            elif record.consumed_meals is None:
-                flash(f"Kitchen preparation for {menu_name} ({prepared_meals} meals) saved as Ongoing! Log actual consumption once meal finishes.", "info")
+                flash(
+                    f"Record #{record.id} saved! High leftover waste ({record.food_waste_kg:.2f} kg) flagged for safety review in Surplus Advisory.",
+                    "warning",
+                )
+            elif record.food_waste_kg is None:
+                flash(
+                    f"Kitchen preparation for {menu_name} ({food_prepared_kg:.2f} kg) saved as Ongoing! Enter actual leftover waste (kg) once dining ends.",
+                    "info",
+                )
             else:
-                flash(f"Mess log for {menu_name} ({meal_type}) recorded successfully! Actual waste: {record.wasted_meals} meals ({record.waste_percentage}%).", "success")
+                flash(
+                    f"Mess log for {menu_name} ({meal_type}) recorded successfully! Measured waste: {record.food_waste_kg:.2f} kg ({record.waste_percentage}%).",
+                    "success",
+                )
 
             return redirect(url_for("main.dashboard"))
 
         except Exception as e:
             db.session.rollback()
             flash(f"An error occurred while saving: {str(e)}", "danger")
+            return _rerender_form()
 
     return render_template(
         "entry.html",
         today_str=prefill_date,
         prefill_meal=prefill_meal,
         prefill_menu=prefill_menu,
-        prefill_att=prefill_att,
         prefill_prep=prefill_prep,
+        prefill_served=prefill_served,
+        prefill_waste=prefill_waste,
+        prefill_notes=prefill_notes,
+        valid_sessions=VALID_MEAL_SESSIONS,
     )
 
 
 @main_bp.route("/predict", methods=["GET", "POST"])
 def predict():
     """Redirect to dashboard as AI/ML prediction functionality has been retired."""
-    flash("The AI demand prediction feature has been retired. MessMind is focused on Daily Meal Logging and Waste Tracking.", "info")
+    flash("The AI demand prediction feature has been retired. MessMind is focused on Daily Meal Logging and Weight-Based (kg) Waste Tracking.", "info")
     return redirect(url_for("main.dashboard"))
 
 
 @main_bp.route("/analytics")
 def analytics():
-    """Waste Analytics page displaying actual aggregated metrics and impact reduction data."""
+    """Weight-based Waste Analytics page displaying aggregated kg metrics and impact analysis."""
     start_date_str = request.args.get("start_date", "").strip()
     end_date_str = request.args.get("end_date", "").strip()
 
     total_records = MessRecord.query.count()
-    completed_records = MessRecord.query.filter(MessRecord.consumed_meals.isnot(None)).count()
-
-    op_filter = (MessRecord.id != 186, MessRecord.prepared_meals <= 1000)
+    completed_records = MessRecord.query.filter(MessRecord.food_waste_kg.isnot(None)).count()
 
     if completed_records > 0:
-        # 1. Daily average waste (operational records only)
-        total_wasted = (
-            db.session.query(func.sum(MessRecord.wasted_meals))
-            .filter(MessRecord.wasted_meals.isnot(None), *op_filter)
-            .scalar() or 0
+        total_waste_kg = float(
+            db.session.query(func.sum(MessRecord.food_waste_kg))
+            .filter(MessRecord.food_waste_kg.isnot(None))
+            .scalar()
+            or 0.0
         )
         unique_days = (
             db.session.query(func.count(func.distinct(MessRecord.record_date)))
-            .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
-            .scalar() or 1
+            .filter(MessRecord.food_waste_kg.isnot(None))
+            .scalar()
+            or 1
         )
-        daily_avg_waste = int(total_wasted / max(1, unique_days))
+        daily_avg_waste_kg = round(total_waste_kg / max(1, unique_days), 2)
+        avg_waste_per_meal_kg = round(total_waste_kg / completed_records, 2)
 
-        # 2. Weekly waste rate (last 7 recorded distinct dates)
         recent_7_dates = (
             db.session.query(MessRecord.record_date)
-            .filter(MessRecord.consumed_meals.isnot(None), *op_filter)
+            .filter(MessRecord.food_waste_kg.isnot(None))
             .distinct()
             .order_by(MessRecord.record_date.desc())
             .limit(7)
@@ -309,33 +393,47 @@ def analytics():
         )
         date_list = [d[0] for d in recent_7_dates]
         if date_list:
-            w_prep = db.session.query(func.sum(MessRecord.prepared_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
-            w_waste = db.session.query(func.sum(MessRecord.wasted_meals)).filter(MessRecord.record_date.in_(date_list), MessRecord.consumed_meals.isnot(None), *op_filter).scalar() or 0
-            weekly_waste_pct = round((w_waste / w_prep) * 100, 2) if w_prep > 0 else 0.0
+            w_prep = float(
+                db.session.query(func.sum(MessRecord.food_prepared_kg))
+                .filter(MessRecord.record_date.in_(date_list), MessRecord.food_waste_kg.isnot(None))
+                .scalar()
+                or 0.0
+            )
+            w_waste = float(
+                db.session.query(func.sum(MessRecord.food_waste_kg))
+                .filter(MessRecord.record_date.in_(date_list), MessRecord.food_waste_kg.isnot(None))
+                .scalar()
+                or 0.0
+            )
+            weekly_waste_pct = round((w_waste / w_prep) * 100.0, 2) if w_prep > 0 else 0.0
         else:
             weekly_waste_pct = 0.0
 
-        # 3. Monthly cumulative waste (last 60 days)
         sixty_days_ago = date.today() - timedelta(days=60)
-        monthly_total_waste = (
-            db.session.query(func.sum(MessRecord.wasted_meals))
-            .filter(MessRecord.record_date >= sixty_days_ago, MessRecord.wasted_meals.isnot(None), *op_filter)
-            .scalar() or total_wasted
+        monthly_total_waste_kg = round(
+            float(
+                db.session.query(func.sum(MessRecord.food_waste_kg))
+                .filter(MessRecord.record_date >= sixty_days_ago, MessRecord.food_waste_kg.isnot(None))
+                .scalar()
+                or total_waste_kg
+            ),
+            2,
         )
     else:
-        daily_avg_waste = 0
+        daily_avg_waste_kg = 0.0
+        avg_waste_per_meal_kg = 0.0
         weekly_waste_pct = 0.0
-        monthly_total_waste = 0
+        monthly_total_waste_kg = 0.0
 
     analytics_data = {
-        "daily_avg_waste": daily_avg_waste,
+        "daily_avg_waste_kg": daily_avg_waste_kg,
+        "avg_waste_per_meal_kg": avg_waste_per_meal_kg,
         "weekly_waste_pct": weekly_waste_pct,
-        "monthly_total_waste": monthly_total_waste,
+        "monthly_total_waste_kg": monthly_total_waste_kg,
         "total_records": total_records,
         "completed_records": completed_records,
     }
 
-    # Food Waste Reduction & Impact Analysis
     impact_summary = ImpactTracker.calculate_summary(start_date_str=start_date_str, end_date_str=end_date_str)
     insights = ImpactTracker.get_insights()
 
@@ -351,7 +449,7 @@ def analytics():
 
 @main_bp.route("/impact-report")
 def impact_report():
-    """Printable and executive view of the Food Waste Impact Audit Report."""
+    """Printable executive view of the Weight-Based Food Waste Impact Audit Report."""
     start_date = request.args.get("start_date", "").strip() or None
     end_date = request.args.get("end_date", "").strip() or None
     summary = ImpactTracker.calculate_summary(start_date_str=start_date, end_date_str=end_date)
@@ -364,13 +462,13 @@ def impact_report():
         summary=summary,
         charts=charts,
         insights=insights,
-        generated_at=now_str
+        generated_at=now_str,
     )
 
 
 @main_bp.route("/records")
 def records():
-    """Historical records table view with date & meal filters and pagination."""
+    """Historical records table view with date, meal session (incl. Snacks), menu search, and pagination."""
     page = request.args.get("page", 1, type=int)
     per_page = 20
     start_date_str = request.args.get("start_date", "").strip()
@@ -400,7 +498,13 @@ def records():
     if search_q:
         query = query.filter(MessRecord.menu_name.ilike(f"%{search_q}%"))
 
-    # Paginate efficiently (20 records per page)
+    # Summary stats over currently filtered completed records
+    filtered_completed = query.filter(MessRecord.food_waste_kg.isnot(None)).all()
+    filtered_waste_kg = round(sum(float(r.food_waste_kg or 0.0) for r in filtered_completed), 2)
+    filtered_avg_waste_kg = (
+        round(filtered_waste_kg / len(filtered_completed), 2) if filtered_completed else 0.0
+    )
+
     pagination = query.order_by(MessRecord.record_date.desc(), MessRecord.id.desc()).paginate(
         page=page, per_page=per_page, error_out=False
     )
@@ -413,12 +517,15 @@ def records():
         filter_end=end_date_str,
         filter_meal=meal_type,
         search_q=search_q,
+        filtered_waste_kg=filtered_waste_kg,
+        filtered_avg_waste_kg=filtered_avg_waste_kg,
+        valid_sessions=VALID_MEAL_SESSIONS,
     )
 
 
 @main_bp.route("/records/edit/<int:record_id>", methods=["GET", "POST"])
 def edit_record(record_id: int):
-    """Edits an existing daily mess record, computing actual waste when consumed meals is entered."""
+    """Edits an existing daily mess record using weight-based (kg) validation."""
     record = db.session.get(MessRecord, record_id)
     if not record:
         flash(f"Record #{record_id} not found.", "danger")
@@ -426,46 +533,57 @@ def edit_record(record_id: int):
 
     if request.method == "POST":
         try:
-            record_date_raw = request.form.get("record_date")
-            meal_type = request.form.get("meal_type")
+            record_date_raw = request.form.get("record_date", "").strip()
+            meal_type = request.form.get("meal_type", "").strip()
             menu_name = request.form.get("menu_name", "").strip()
-            attendance_raw = request.form.get("attendance", "0")
-            prepared_meals_raw = request.form.get("prepared_meals", "0")
-            consumed_meals_raw = request.form.get("consumed_meals", "").strip()
+            prepared_raw = request.form.get("food_prepared_kg", "").strip()
+            served_raw = request.form.get("food_served_kg", "").strip()
+            waste_raw = request.form.get("food_waste_kg", "").strip()
             notes = request.form.get("notes", "").strip()
 
-            if not record_date_raw or not meal_type or not menu_name:
-                flash("Please fill in valid required fields.", "danger")
-                return render_template("edit_entry.html", record=record)
+            if not record_date_raw or not meal_type or not menu_name or not prepared_raw:
+                flash("Please fill in all required fields.", "danger")
+                return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
+
+            if meal_type not in VALID_MEAL_SESSIONS:
+                flash("Validation Error: Invalid meal session.", "danger")
+                return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
 
             try:
                 record_date = datetime.strptime(record_date_raw, "%Y-%m-%d").date()
             except ValueError:
                 flash("Validation Error: Invalid date format.", "danger")
-                return render_template("edit_entry.html", record=record)
+                return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
 
-            attendance = int(attendance_raw)
-            prepared_meals = int(prepared_meals_raw)
+            food_prepared_kg = round(float(prepared_raw), 2)
+            if food_prepared_kg <= 0:
+                flash("Food prepared weight must be greater than zero kg.", "danger")
+                return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
+            if food_prepared_kg > MAX_MEAL_WEIGHT_KG:
+                flash(f"Food prepared weight exceeds limit ({MAX_MEAL_WEIGHT_KG:.0f} kg).", "danger")
+                return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
 
-            if attendance <= 0 or prepared_meals <= 0:
-                flash("Attendance and Prepared Meals must be greater than zero.", "danger")
-                return render_template("edit_entry.html", record=record)
-
-            if attendance > 5000 or prepared_meals > 5000:
-                flash("Attendance and Prepared Meals exceed reasonable capacity (limit: 5,000).", "danger")
-                return render_template("edit_entry.html", record=record)
-
-            # Consumed meals handling
-            if consumed_meals_raw != "":
-                consumed_meals = int(consumed_meals_raw)
-                if consumed_meals < 0:
-                    flash("Validation Error: Consumed meals cannot be negative!", "danger")
-                    return render_template("edit_entry.html", record=record)
-                if consumed_meals > prepared_meals:
-                    flash("Validation Error: Consumed meals cannot exceed prepared meals!", "danger")
-                    return render_template("edit_entry.html", record=record)
+            if served_raw != "":
+                food_served_kg = round(float(served_raw), 2)
+                if food_served_kg < 0:
+                    flash("Validation Error: Food served weight cannot be negative.", "danger")
+                    return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
+                if food_served_kg > food_prepared_kg:
+                    flash("Validation Error: Food served (kg) cannot exceed food prepared (kg).", "danger")
+                    return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
             else:
-                consumed_meals = None
+                food_served_kg = None
+
+            if waste_raw != "":
+                food_waste_kg = round(float(waste_raw), 2)
+                if food_waste_kg < 0:
+                    flash("Validation Error: Food waste weight cannot be negative.", "danger")
+                    return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
+                if food_waste_kg > food_prepared_kg:
+                    flash("Validation Error: Leftover waste (kg) cannot exceed food prepared (kg).", "danger")
+                    return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
+            else:
+                food_waste_kg = None
 
             days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             day_name = days[record_date.weekday()]
@@ -474,32 +592,13 @@ def edit_record(record_id: int):
             record.day_of_week = day_name
             record.meal_type = meal_type
             record.menu_name = menu_name
-            record.attendance = attendance
-            record.prepared_meals = prepared_meals
-            record.consumed_meals = consumed_meals
+            record.food_prepared_kg = food_prepared_kg
+            record.food_served_kg = food_served_kg
+            record.food_waste_kg = food_waste_kg
             record.notes = notes
-
-            # Recalculate waste, planned surplus, and prediction error
             record.calculate_waste()
 
-            # Update or flag related surplus advisory if waste is known and high (>= 20)
-            if record.wasted_meals is not None and record.wasted_meals >= 20:
-                existing_advisory = SurplusAdvisory.query.filter_by(record_id=record.id).first()
-                if existing_advisory:
-                    existing_advisory.surplus_quantity = record.wasted_meals
-                    existing_advisory.date = record_date
-                    existing_advisory.meal_type = meal_type
-                else:
-                    advisory = SurplusAdvisory(
-                        record_id=record.id,
-                        date=record_date,
-                        meal_type=meal_type,
-                        surplus_quantity=record.wasted_meals,
-                        status="Pending Review",
-                        food_safety_verified=False,
-                        advisory_notes=f"Flagged from updated kitchen log for {menu_name}."
-                    )
-                    db.session.add(advisory)
+            _sync_surplus_advisory(record)
 
             db.session.commit()
             flash(f"Record #{record.id} updated successfully!", "success")
@@ -508,7 +607,7 @@ def edit_record(record_id: int):
             db.session.rollback()
             flash(f"Error updating record: {str(e)}", "danger")
 
-    return render_template("edit_entry.html", record=record)
+    return render_template("edit_entry.html", record=record, valid_sessions=VALID_MEAL_SESSIONS)
 
 
 @main_bp.route("/records/delete/<int:record_id>", methods=["POST"])
@@ -530,13 +629,17 @@ def delete_record(record_id: int):
 
 @main_bp.route("/surplus")
 def surplus():
-    """Surplus Food Advisory and Verification view."""
+    """Surplus Food Advisory and Verification view (kg-based batches >= 2.5 kg)."""
     advisories = (
         SurplusAdvisory.query.order_by(SurplusAdvisory.date.desc(), SurplusAdvisory.id.desc())
         .limit(50)
         .all()
     )
-    return render_template("surplus.html", advisories=advisories)
+    return render_template(
+        "surplus.html",
+        advisories=advisories,
+        surplus_threshold_kg=SURPLUS_THRESHOLD_KG,
+    )
 
 
 @main_bp.route("/surplus/update", methods=["POST"])

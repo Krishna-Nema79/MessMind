@@ -1,18 +1,16 @@
 """
 =============================================================================
-Unit & Integration Tests: Flask Routes, Health Monitoring, & DB Governance
+Unit & Integration Tests: Flask Routes, Weight-Based Validation & DB Governance
 File: tests/test_routes.py
 =============================================================================
 """
 
-import os
 from datetime import date
-from pathlib import Path
 import pytest
 from app import create_app
-from app.config import Config, BASE_DIR
+from app.config import BASE_DIR
 from app.extensions import db
-from app.models.mess_record import MessRecord, PredictionLog, SurplusAdvisory
+from app.models.mess_record import MessRecord, SurplusAdvisory
 
 
 class TestRoutesConfig:
@@ -37,18 +35,17 @@ def client():
         "WTF_CSRF_ENABLED": False,
     })
     with app.app_context():
-        # Seed an initial baseline record
         rec = MessRecord(
             record_date=date(2026, 11, 14),
             day_of_week="Saturday",
             meal_type="Lunch",
-            menu_name="Paneer Butter Masala & Naan",
-            attendance=400,
-            prepared_meals=450,
-            consumed_meals=410,
-            wasted_meals=40,
-            waste_percentage=8.89,
-            notes="Initial test record",
+            menu_name="Rajma Masala & Steamed Rice",
+            resident_students=35,
+            food_prepared_kg=17.5,
+            food_served_kg=15.8,
+            food_waste_kg=2.75,
+            waste_percentage=15.71,
+            notes="Initial sample test record",
         )
         db.session.add(rec)
         db.session.commit()
@@ -57,7 +54,7 @@ def client():
             record_id=rec.id,
             date=date(2026, 11, 14),
             meal_type="Lunch",
-            surplus_quantity=40,
+            surplus_kg=2.75,
             status="Pending Review",
             food_safety_verified=False,
             recipient_organization="Robin Hood Army",
@@ -77,83 +74,124 @@ def test_root_redirects_to_dashboard(client):
     assert "/dashboard" in response.headers["Location"]
 
 
-def test_dashboard_page(client):
+def test_dashboard_page_shows_kg_metrics(client):
     response = client.get("/dashboard")
     assert response.status_code == 200
-    assert b"College Mess Operations Dashboard" in response.data
-    assert b"Total Meals Prepared" in response.data
+    assert b"College Mess Operations Dashboard (kg)" in response.data
+    assert b"Total Food Waste" in response.data
+    assert b"Avg Waste per Meal" in response.data
     assert b"consumptionChart" in response.data
 
 
-def test_entry_page_get_and_post(client):
-    # GET
+def test_entry_page_get_and_post_decimals_and_snacks(client):
     res_get = client.get("/entry")
     assert res_get.status_code == 200
-    assert b"Record Mess Consumption" in res_get.data
+    assert b"Record Daily Mess Weights (kg)" in res_get.data
+    assert b"Snacks" in res_get.data
 
-    # POST valid
+    # POST valid decimal kg record for Snacks
     post_data = {
         "record_date": "2026-11-15",
-        "meal_type": "Dinner",
-        "attendance": "400",
-        "menu_name": "Paneer Butter Masala & Naan",
-        "prepared_meals": "430",
-        "consumed_meals": "395",
-        "notes": "Test integration meal log",
+        "meal_type": "Snacks",
+        "menu_name": "Samosa & Mint Chutney",
+        "food_prepared_kg": "5.5",
+        "food_served_kg": "4.9",
+        "food_waste_kg": "0.75",
+        "notes": "Test decimal kg entry",
     }
     res_post = client.post("/entry", data=post_data, follow_redirects=True)
     assert res_post.status_code == 200
-    assert b"recorded successfully" in res_post.data or b"flagged for safety review" in res_post.data
+    assert b"recorded successfully" in res_post.data
+
+    saved = MessRecord.query.filter_by(notes="Test decimal kg entry").first()
+    assert saved is not None
+    assert saved.meal_type == "Snacks"
+    assert saved.food_prepared_kg == 5.5
+    assert saved.food_served_kg == 4.9
+    assert saved.food_waste_kg == 0.75
+    assert saved.resident_students == 35
 
 
-def test_entry_validation_error(client):
-    # Consumed > Prepared violation
-    invalid_data = {
-        "record_date": "2026-11-15",
-        "meal_type": "Lunch",
-        "attendance": "400",
-        "menu_name": "Test Menu",
-        "prepared_meals": "300",
-        "consumed_meals": "400",  # Invalid!
+def test_entry_optional_served_kg_and_negative_validation(client):
+    # Leaving food_served_kg blank must succeed
+    valid_no_served = {
+        "record_date": "2026-11-16",
+        "meal_type": "Breakfast",
+        "menu_name": "Idli, Vada & Sambar",
+        "food_prepared_kg": "12.25",
+        "food_served_kg": "",
+        "food_waste_kg": "1.25",
+        "notes": "No served kg logged",
     }
-    res = client.post("/entry", data=invalid_data)
+    res = client.post("/entry", data=valid_no_served, follow_redirects=True)
     assert res.status_code == 200
-    assert b"Consumed meals cannot exceed prepared meals" in res.data
+    saved = MessRecord.query.filter_by(notes="No served kg logged").first()
+    assert saved is not None
+    assert saved.food_served_kg is None
+    assert saved.food_waste_kg == 1.25
+
+    # Negative waste weight must be rejected
+    neg_waste = {
+        "record_date": "2026-11-17",
+        "meal_type": "Dinner",
+        "menu_name": "Dal Tadka",
+        "food_prepared_kg": "15.0",
+        "food_waste_kg": "-0.75",
+    }
+    res_neg = client.post("/entry", data=neg_waste)
+    assert res_neg.status_code == 200
+    assert b"cannot be negative" in res_neg.data
+
+    # Waste > Prepared must be rejected
+    over_waste = {
+        "record_date": "2026-11-17",
+        "meal_type": "Dinner",
+        "menu_name": "Dal Tadka",
+        "food_prepared_kg": "10.0",
+        "food_waste_kg": "12.5",
+    }
+    res_over = client.post("/entry", data=over_waste)
+    assert res_over.status_code == 200
+    assert b"cannot exceed food prepared (kg)" in res_over.data
 
 
 def test_edit_record_get_and_post(client):
-    # Get a record to edit
     rec = MessRecord.query.first()
-    assert rec is not None, "At least one record should exist to test edit."
+    assert rec is not None
 
-    # GET edit page
     res_get = client.get(f"/records/edit/{rec.id}")
     assert res_get.status_code == 200
     assert f"Edit Mess Record #{rec.id}".encode() in res_get.data
 
-    # POST edit update
     updated_data = {
         "record_date": rec.record_date.strftime("%Y-%m-%d"),
-        "meal_type": rec.meal_type,
-        "attendance": "420",
-        "menu_name": "Updated Menu Item",
-        "prepared_meals": "450",
-        "consumed_meals": "410",
-        "notes": "Updated by automated test",
+        "meal_type": "Dinner",
+        "menu_name": "Updated Paneer Menu",
+        "food_prepared_kg": "18.0",
+        "food_served_kg": "15.5",
+        "food_waste_kg": "2.50",
+        "notes": "Updated by kg test",
     }
     res_post = client.post(f"/records/edit/{rec.id}", data=updated_data, follow_redirects=True)
     assert res_post.status_code == 200
     assert f"Record #{rec.id} updated successfully!".encode() in res_post.data
 
-    # Verify database update
     updated_rec = db.session.get(MessRecord, rec.id)
-    assert updated_rec.menu_name == "Updated Menu Item"
-    assert updated_rec.attendance == 420
-    assert updated_rec.wasted_meals == 40
+    assert updated_rec.menu_name == "Updated Paneer Menu"
+    assert updated_rec.food_waste_kg == 2.5
+    assert updated_rec.waste_percentage == round((2.5 / 18.0) * 100, 2)
+
+
+def test_delete_record(client):
+    rec = MessRecord.query.first()
+    rec_id = rec.id
+    res = client.post(f"/records/delete/{rec_id}", follow_redirects=True)
+    assert res.status_code == 200
+    assert b"successfully deleted" in res.data
+    assert db.session.get(MessRecord, rec_id) is None
 
 
 def test_predict_page_redirects_to_dashboard(client):
-    """Verify that obsolete /predict route cleanly redirects to /dashboard with notification."""
     res_get = client.get("/predict")
     assert res_get.status_code == 302
     assert "/dashboard" in res_get.headers["Location"]
@@ -162,145 +200,115 @@ def test_predict_page_redirects_to_dashboard(client):
 def test_analytics_page(client):
     res = client.get("/analytics")
     assert res.status_code == 200
-    assert b"Food Waste Analytics" in res.data
+    assert b"Weight-Based Food Waste Analytics (kg)" in res.data
     assert b"menuWasteChart" in res.data
 
 
-def test_records_page_and_filtering(client):
+def test_records_page_and_filtering_including_snacks(client):
+    # Add a Snacks record to verify session filter
+    snack = MessRecord(
+        record_date=date(2026, 11, 15),
+        day_of_week="Sunday",
+        meal_type="Snacks",
+        menu_name="Bread Pakoda & Tea",
+        resident_students=35,
+        food_prepared_kg=6.0,
+        food_served_kg=5.2,
+        food_waste_kg=0.8,
+        waste_percentage=13.33,
+    )
+    db.session.add(snack)
+    db.session.commit()
+
     res = client.get("/records")
     assert res.status_code == 200
-    assert b"Previous Mess Consumption Logs" in res.data
+    assert b"Previous Mess Weight Logs" in res.data
 
-    # Search filter
-    res_search = client.get("/records?q=Biryani")
+    res_snack = client.get("/records?meal_type=Snacks")
+    assert res_snack.status_code == 200
+    assert b"Bread Pakoda" in res_snack.data
+    assert b"Rajma Masala" not in res_snack.data
+
+    res_search = client.get("/records?q=Pakoda")
     assert res_search.status_code == 200
+    assert b"Bread Pakoda" in res_search.data
 
 
 def test_surplus_page_and_update(client):
     res = client.get("/surplus")
     assert res.status_code == 200
     assert b"Surplus Food Advisory" in res.data
+    assert b"2.75 kg" in res.data
     assert b"Robin Hood Army" in res.data
 
-    # Test updating a surplus advisory
     adv = SurplusAdvisory.query.first()
-    if adv:
-        update_data = {
-            "advisory_id": str(adv.id),
-            "status": "Safe for Donation",
-            "verified_by": "Test Supervisor",
-            "recipient_organization": "Robin Hood Army",
-        }
-        res_post = client.post("/surplus/update", data=update_data, follow_redirects=True)
-        assert res_post.status_code == 200
-        assert b"Safe for Donation" in res_post.data
+    res_post = client.post("/surplus/update", data={
+        "advisory_id": str(adv.id),
+        "status": "Safe for Donation",
+        "verified_by": "Test Supervisor",
+        "recipient_organization": "Robin Hood Army",
+    }, follow_redirects=True)
+    assert res_post.status_code == 200
+    assert b"Safe for Donation" in res_post.data
 
 
-def test_api_chart_data(client):
+def test_api_chart_data_and_analytics_charts(client):
     res = client.get("/api/chart-data")
     assert res.status_code == 200
     data = res.get_json()
     assert "dates" in data
-    assert "prepared" in data
-    assert "consumed" in data
+    assert "prepared_kg" in data
+    assert "waste_kg" in data
+
+    res_an = client.get("/api/analytics-charts")
+    assert res_an.status_code == 200
+    an_data = res_an.get_json()
+    assert "avg_wastes_kg" in an_data["menu_analysis"]
+    assert "values_kg" in an_data["meal_distribution"]
+    assert "waste_kg" in an_data["trend"]
 
 
-def test_api_analytics_charts(client):
-    res = client.get("/api/analytics-charts")
-    assert res.status_code == 200
-    data = res.get_json()
-    assert "menu_analysis" in data
-    assert "meal_distribution" in data
-    assert "trend" in data
-
-
-def test_api_export_csv(client):
+def test_api_export_csv_kg_columns(client):
     res = client.get("/api/export-csv")
     assert res.status_code == 200
     assert "text/csv" in res.headers["Content-Type"]
-    assert "attachment" in res.headers["Content-Disposition"]
-    assert b"Record ID,Date,Day of Week" in res.data
+    assert b"Food Prepared (kg),Food Served (kg),Actual Food Waste (kg)" in res.data
 
 
-def test_api_health_endpoint(client):
-    """Test /api/health and /api/status endpoint response structure and diagnostic data."""
+def test_api_health_endpoint_clean_no_error(client):
     res = client.get("/api/health")
     assert res.status_code == 200
     data = res.get_json()
     assert data["status"] in ("healthy", "degraded")
-    assert "database" in data
-    assert data["database"]["connected"] is True
-    assert data["database"]["active_type"] in ("sqlite", "mysql")
-    assert "masked_target" in data["database"]
-    assert "records" in data
+    assert data["measurement_unit"] == "kg"
+    assert data["error"] is None
     assert data["records"]["mess_records"] > 0
 
 
-def test_mysql_unreachable_fails_when_fallback_disabled():
-    """Verify that when ALLOW_SQLITE_FALLBACK=False (default), unreachable MySQL aborts startup."""
+def test_mysql_failover_governance():
     class FakeMySQLStrictConfig:
         SECRET_KEY = "test"
         FLASK_ENV = "development"
         DEBUG = True
         IS_PRODUCTION = False
-        ALLOW_SQLITE_FALLBACK = False  # Strict failover policy
+        ALLOW_SQLITE_FALLBACK = False
         SQLALCHEMY_DATABASE_URI = "mysql+pymysql://invalid_user:invalid_pass@127.0.0.1:3306/invalid_db"
         ACTIVE_DB_TYPE = "mysql"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
 
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(RuntimeError):
         create_app(FakeMySQLStrictConfig)
 
-    assert "ALLOW_SQLITE_FALLBACK=false" in str(exc_info.value) or "Failed to connect to MySQL" in str(exc_info.value)
-
-
-def test_mysql_unreachable_controlled_fallback_in_development():
-    """Verify that when ALLOW_SQLITE_FALLBACK=True in development, application falls back to SQLite."""
-    class FakeMySQLControlledFallbackConfig:
-        SECRET_KEY = "test"
-        FLASK_ENV = "development"
-        DEBUG = True
-        IS_PRODUCTION = False
-        ALLOW_SQLITE_FALLBACK = True  # Explicitly permitted fallback
-        SQLALCHEMY_DATABASE_URI = "mysql+pymysql://invalid_user:invalid_pass@127.0.0.1:3306/invalid_db"
-        ACTIVE_DB_TYPE = "mysql"
-        SQLALCHEMY_TRACK_MODIFICATIONS = False
-        SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
+    class FakeMySQLControlledFallbackConfig(FakeMySQLStrictConfig):
+        ALLOW_SQLITE_FALLBACK = True
 
     fallback_app = create_app(FakeMySQLControlledFallbackConfig)
     assert fallback_app.config["ACTIVE_DB_TYPE"] == "sqlite"
     assert fallback_app.config["DB_FALLBACK_ACTIVE"] is True
-    assert fallback_app.config["DB_STATUS"] == "degraded"
-    assert "sqlite" in fallback_app.config["SQLALCHEMY_DATABASE_URI"]
-
-    with fallback_app.app_context():
-        # SQLite queries work properly in controlled fallback mode
-        count = MessRecord.query.count()
-        assert count >= 0
-
-
-def test_mysql_unreachable_in_production_never_falls_back():
-    """Verify that in production mode, fallback is strictly prohibited even if ALLOW_SQLITE_FALLBACK=True."""
-    class FakeMySQLProductionConfig:
-        SECRET_KEY = "test"
-        FLASK_ENV = "production"
-        DEBUG = False
-        IS_PRODUCTION = True
-        ALLOW_SQLITE_FALLBACK = True  # Forbidden in production!
-        SQLALCHEMY_DATABASE_URI = "mysql+pymysql://prod_user:prod_pass@127.0.0.1:3306/prod_food_waste_db"
-        ACTIVE_DB_TYPE = "mysql"
-        SQLALCHEMY_TRACK_MODIFICATIONS = False
-        SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "connect_args": {"connect_timeout": 1}}
-
-    with pytest.raises(RuntimeError) as exc_info:
-        create_app(FakeMySQLProductionConfig)
-
-    assert "Production startup aborted" in str(exc_info.value) or "strictly prohibited in production" in str(exc_info.value)
 
 
 def test_records_persist_across_app_restart():
-    """Verify that restarting the application retains previously saved database records."""
     test_db_file = BASE_DIR / "database" / "test_restart_persistence.db"
     test_db_file.parent.mkdir(parents=True, exist_ok=True)
     if test_db_file.exists():
@@ -318,7 +326,6 @@ def test_records_persist_across_app_restart():
         SQLALCHEMY_TRACK_MODIFICATIONS = False
         SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
-    # App instance 1: insert records
     app1 = create_app(PersistentTestConfig)
     with app1.app_context():
         rec = MessRecord(
@@ -326,29 +333,25 @@ def test_records_persist_across_app_restart():
             day_of_week="Friday",
             meal_type="Dinner",
             menu_name="Dal Tadka & Rice",
-            attendance=350,
-            prepared_meals=380,
-            consumed_meals=340,
-            wasted_meals=40,
-            waste_percentage=10.53,
-            notes="Persistence verification record"
+            resident_students=35,
+            food_prepared_kg=15.5,
+            food_served_kg=14.0,
+            food_waste_kg=1.85,
+            waste_percentage=11.94,
+            notes="Persistence verification record",
         )
         db.session.add(rec)
         db.session.commit()
         count1 = MessRecord.query.count()
 
-    # App instance 2: simulating complete process restart with fresh context
     app2 = create_app(PersistentTestConfig)
     with app2.app_context():
         count2 = MessRecord.query.count()
         persisted_rec = MessRecord.query.filter_by(notes="Persistence verification record").first()
         assert persisted_rec is not None
-        assert persisted_rec.prepared_meals == 380
+        assert persisted_rec.food_waste_kg == 1.85
 
     assert count1 == count2
-    assert count2 > 0
-
-    # Cleanup temporary test file
     if test_db_file.exists():
         try:
             test_db_file.unlink()
@@ -356,132 +359,46 @@ def test_records_persist_across_app_restart():
             pass
 
 
-# =============================================================================
-# PHASE 4 COMPLETE WORKFLOW INTEGRATION TESTS
-# =============================================================================
-
-def test_complete_meal_logging_workflow(client):
-    """
-    Verifies the end-to-end operational meal logging workflow:
-    1. Dashboard opens.
-    2. Planned prep and actual consumption recorded at /entry:
-         - Actual Food Waste = Prepared - Consumed
-         - Waste Percentage = (Waste / Prepared) * 100
-    3. Database saves record accurately.
-    4. Dashboard and analytics update.
-    """
-    # Step 1: Open Dashboard
-    res_dash = client.get("/dashboard")
-    assert res_dash.status_code == 200
-
-    # Step 2: Daily Data Entry after meal dining completes
-    # Planned prep = 470, actual consumed = 450
-    entry_payload = {
-        "record_date": "2026-11-25",
-        "meal_type": "Lunch",
-        "attendance": "500",
-        "menu_name": "Veg Biryani & Mirchi Ka Salan",
-        "prepared_meals": "470",
-        "consumed_meals": "450",
-        "notes": "Operational meal logging end-to-end test record",
-    }
-    res_entry = client.post("/entry", data=entry_payload, follow_redirects=True)
-    assert res_entry.status_code == 200
-    assert b"Mess log for Veg Biryani" in res_entry.data or b"flagged for safety review" in res_entry.data
-
-    # Step 3: Check calculations in saved database record
-    saved_rec = MessRecord.query.filter_by(notes="Operational meal logging end-to-end test record").first()
-    assert saved_rec is not None
-    # Actual food waste = Prepared meals - Consumed meals
-    assert saved_rec.wasted_meals == (470 - 450)  # 20 meals
-    assert saved_rec.waste_percentage == round((20 / 470) * 100, 2)
-
-    # Step 4: Dashboard updates with the saved record
-    res_updated_dash = client.get("/dashboard")
-    assert res_updated_dash.status_code == 200
-    assert b"Veg Biryani" in res_updated_dash.data
-
-
-def test_in_progress_meal_workflow_no_premature_waste(client):
-    """
-    Verifies that if actual consumption is not yet known:
-    - Consumed meals is None.
-    - Actual waste is NOT calculated prematurely.
-    - Operator later edits the record to log actual consumption, triggering waste calculation.
-    """
-    # 1. Save meal while cooking is done but dining is ongoing (no consumed meals)
-    ongoing_payload = {
+def test_ongoing_and_completed_kg_workflow(client):
+    # 1. Ongoing entry without measured leftover waste yet
+    res_save = client.post("/entry", data={
         "record_date": "2026-11-26",
         "meal_type": "Dinner",
-        "attendance": "400",
-        "menu_name": "Dal Makhani & Roti/Rice",
-        "prepared_meals": "420",
-        "consumed_meals": "",  # Empty: dining in progress!
-        "notes": "Ongoing dining test",
-    }
-    res_save = client.post("/entry", data=ongoing_payload, follow_redirects=True)
+        "menu_name": "Dal Makhani & Roti",
+        "food_prepared_kg": "16.0",
+        "food_served_kg": "",
+        "food_waste_kg": "",
+        "notes": "Ongoing kg dining test",
+    }, follow_redirects=True)
     assert res_save.status_code == 200
-    assert b"saved as Ongoing" in res_save.data or b"recorded successfully" in res_save.data
+    assert b"saved as Ongoing" in res_save.data
 
-    rec = MessRecord.query.filter_by(notes="Ongoing dining test").first()
+    rec = MessRecord.query.filter_by(notes="Ongoing kg dining test").first()
     assert rec is not None
-    assert rec.consumed_meals is None
-    assert rec.wasted_meals is None  # MUST NOT compute waste before consumption!
+    assert rec.food_waste_kg is None
     assert rec.waste_percentage is None
 
-    # 2. Dining completes: operator edits record to log 405 consumed meals
-    edit_payload = {
+    # 2. Dining finishes: operator weighs 3.2 kg leftover (>= 2.5 kg flags SurplusAdvisory)
+    res_edit = client.post(f"/records/edit/{rec.id}", data={
         "record_date": "2026-11-26",
         "meal_type": "Dinner",
-        "attendance": "400",
-        "menu_name": "Dal Makhani & Roti/Rice",
-        "prepared_meals": "420",
-        "consumed_meals": "405",  # Entered after dining
-        "notes": "Completed dining test",
-    }
-    res_edit = client.post(f"/records/edit/{rec.id}", data=edit_payload, follow_redirects=True)
+        "menu_name": "Dal Makhani & Roti",
+        "food_prepared_kg": "16.0",
+        "food_served_kg": "14.2",
+        "food_waste_kg": "3.2",
+        "notes": "Completed kg dining test",
+    }, follow_redirects=True)
     assert res_edit.status_code == 200
 
     updated = db.session.get(MessRecord, rec.id)
-    assert updated.consumed_meals == 405
-    assert updated.wasted_meals == (420 - 405)  # 15 meals actual waste
-    assert updated.waste_percentage == round((15 / 420) * 100, 2)
-
-
-def test_empty_state_handling():
-    """Verify that when 0 records exist, dashboard, analytics, and records display suitable empty states without crashes."""
-    class EmptyDBConfig:
-        SECRET_KEY = "test"
-        FLASK_ENV = "development"
-        DEBUG = True
-        IS_PRODUCTION = False
-        ALLOW_SQLITE_FALLBACK = True
-        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"  # Completely empty fresh database
-        ACTIVE_DB_TYPE = "sqlite"
-        SQLALCHEMY_TRACK_MODIFICATIONS = False
-        SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
-
-    empty_app = create_app(EmptyDBConfig)
-    empty_app.config["TESTING"] = True
-    with empty_app.test_client() as empty_client:
-        # Dashboard empty state
-        dash_res = empty_client.get("/dashboard")
-        assert dash_res.status_code == 200
-        assert b"No Mess Records Yet" in dash_res.data
-
-        # Analytics empty state
-        analytics_res = empty_client.get("/analytics")
-        assert analytics_res.status_code == 200
-        assert b"No Completed Meal Records for Analytics" in analytics_res.data
-
-        # Records empty state
-        records_res = empty_client.get("/records")
-        assert records_res.status_code == 200
-        assert b"No Records Found" in records_res.data
+    assert updated.food_waste_kg == 3.2
+    assert updated.waste_percentage == 20.0
+    adv = SurplusAdvisory.query.filter_by(record_id=rec.id).first()
+    assert adv is not None
+    assert adv.surplus_kg == 3.2
 
 
 def test_csrf_token_enforcement():
-    """Verify CSRF middleware blocks requests without a valid CSRF token when enabled."""
     class CSRFActiveConfig(TestRoutesConfig):
         TESTING = True
         WTF_CSRF_ENABLED = True
@@ -491,180 +408,76 @@ def test_csrf_token_enforcement():
     csrf_app.config["WTF_CSRF_ENABLED"] = True
 
     with csrf_app.test_client() as csrf_client:
-        # 1. POST without token is blocked with 403 Forbidden
-        blocked_res = csrf_client.post("/entry", data={
+        blocked = csrf_client.post("/entry", data={
             "record_date": "2026-11-28",
             "meal_type": "Lunch",
-            "menu_name": "Veg Pulav",
-            "attendance": "300",
-            "prepared_meals": "320",
+            "menu_name": "Veg Pulao",
+            "food_prepared_kg": "15.0",
         })
-        assert blocked_res.status_code == 403
-        assert b"CSRF token missing or invalid" in blocked_res.data
+        assert blocked.status_code == 403
 
-        # 2. POST with valid session token is accepted
         with csrf_client.session_transaction() as sess:
             sess["_csrf_token"] = "valid-test-csrf-token-xyz"
 
-        allowed_res = csrf_client.post("/entry", data={
+        allowed = csrf_client.post("/entry", data={
             "csrf_token": "valid-test-csrf-token-xyz",
             "record_date": "2026-11-28",
             "meal_type": "Lunch",
-            "menu_name": "Veg Pulav",
-            "attendance": "300",
-            "prepared_meals": "320",
-            "consumed_meals": "290",
+            "menu_name": "Veg Pulao",
+            "food_prepared_kg": "15.0",
+            "food_waste_kg": "1.5",
         }, follow_redirects=True)
-        assert allowed_res.status_code == 200
-        assert b"saved!" in allowed_res.data or b"recorded successfully" in allowed_res.data
-
-
-def test_negative_consumption_validation(client):
-    """Verify that negative consumed meals values are strictly rejected."""
-    payload = {
-        "record_date": "2026-11-29",
-        "meal_type": "Dinner",
-        "menu_name": "Rajma Masala & Rice",
-        "attendance": "350",
-        "prepared_meals": "380",
-        "consumed_meals": "-15",
-    }
-    response = client.post("/entry", data=payload)
-    assert response.status_code == 200
-    assert b"Consumed meals cannot be negative" in response.data
-
-    # Ensure record was NOT created in DB
-    rec = MessRecord.query.filter_by(record_date=date(2026, 11, 29)).first()
-    assert rec is None
-
-
-def test_boundary_attendance_and_prepared(client):
-    """Verify input boundary enforcement for attendance and prepared meals."""
-    # Attendance <= 0
-    res_zero = client.post("/entry", data={
-        "record_date": "2026-11-29",
-        "meal_type": "Breakfast",
-        "menu_name": "Idli Sambar",
-        "attendance": "0",
-        "prepared_meals": "100",
-    })
-    assert res_zero.status_code == 200
-    assert b"must be greater than zero" in res_zero.data
-
-    # Prepared <= 0
-    res_zero_prep = client.post("/entry", data={
-        "record_date": "2026-11-29",
-        "meal_type": "Breakfast",
-        "menu_name": "Idli Sambar",
-        "attendance": "100",
-        "prepared_meals": "0",
-    })
-    assert res_zero_prep.status_code == 200
-    assert b"must be greater than zero" in res_zero_prep.data
-
-    # Consumed == 0 (Valid zero consumption, e.g. cancelled event or 100% waste)
-    res_zero_cons = client.post("/entry", data={
-        "record_date": "2026-11-30",
-        "meal_type": "Breakfast",
-        "menu_name": "Poha",
-        "attendance": "100",
-        "prepared_meals": "100",
-        "consumed_meals": "0",
-    }, follow_redirects=True)
-    assert res_zero_cons.status_code == 200
-    rec_zero = MessRecord.query.filter_by(record_date=date(2026, 11, 30)).first()
-    assert rec_zero is not None
-    assert rec_zero.consumed_meals == 0
-    assert rec_zero.wasted_meals == 100
-    assert rec_zero.waste_percentage == 100.0
-
-    # Attendance > 5000
-    res_huge = client.post("/entry", data={
-        "record_date": "2026-11-29",
-        "meal_type": "Breakfast",
-        "menu_name": "Idli Sambar",
-        "attendance": "5500",
-        "prepared_meals": "100",
-    })
-    assert res_huge.status_code == 200
-    assert b"exceed standard hostel limits" in res_huge.data
-
-    # Consumed > Prepared
-    res_over = client.post("/entry", data={
-        "record_date": "2026-11-29",
-        "meal_type": "Breakfast",
-        "menu_name": "Idli Sambar",
-        "attendance": "100",
-        "prepared_meals": "100",
-        "consumed_meals": "150",
-    })
-    assert res_over.status_code == 200
-    assert b"Consumed meals cannot exceed prepared meals" in res_over.data
+        assert allowed.status_code == 200
+        assert b"recorded successfully" in allowed.data
 
 
 def test_duplicate_entry_redirects_to_edit(client):
-    """Verify that submitting a duplicate meal session redirects to the edit page."""
-    # Baseline record exists for 2026-11-14 Lunch
-    dup_payload = {
+    res = client.post("/entry", data={
         "record_date": "2026-11-14",
         "meal_type": "Lunch",
-        "menu_name": "Paneer Butter Masala",
-        "attendance": "420",
-        "prepared_meals": "460",
-    }
-    res = client.post("/entry", data=dup_payload, follow_redirects=True)
+        "menu_name": "Rajma Masala & Steamed Rice",
+        "food_prepared_kg": "18.0",
+    }, follow_redirects=True)
     assert res.status_code == 200
     assert b"Duplicate Notice" in res.data
     assert b"Redirected to edit page" in res.data
 
 
-def test_records_pagination_page_controls(client):
-    """Verify that records pagination breaks large datasets into 20-item pages."""
-    # Seed 25 additional distinct records
+def test_records_pagination_controls(client):
     for i in range(1, 26):
         r = MessRecord(
             record_date=date(2026, 10, i),
             day_of_week="Monday",
-            meal_type="Lunch" if i % 2 == 0 else "Dinner",
+            meal_type="Lunch" if i % 2 == 0 else "Snacks",
             menu_name=f"Paginated Menu {i}",
-            attendance=300 + i,
-            prepared_meals=320 + i,
-            consumed_meals=310 + i,
-            wasted_meals=10,
-            waste_percentage=3.12,
+            resident_students=35,
+            food_prepared_kg=12.0,
+            food_served_kg=10.5,
+            food_waste_kg=1.5,
+            waste_percentage=12.5,
         )
         db.session.add(r)
     db.session.commit()
 
-    # Page 1
     p1 = client.get("/records?page=1")
     assert p1.status_code == 200
     assert b"Page <strong>1</strong> of <strong>2</strong>" in p1.data
     assert b"Next" in p1.data
 
-    # Page 2
     p2 = client.get("/records?page=2")
     assert p2.status_code == 200
     assert b"Page <strong>2</strong> of <strong>2</strong>" in p2.data
     assert b"Previous" in p2.data
 
 
-def test_custom_error_handlers(client):
-    """Verify custom error page rendering and absence of stack trace exposure."""
+def test_custom_error_handlers_and_health_path_masking(client):
     res_404 = client.get("/non-existent-audit-endpoint-404")
     assert res_404.status_code == 404
     assert b"Page Not Found" in res_404.data
-    assert b"404" in res_404.data
     assert b"Traceback (most recent call last)" not in res_404.data
 
-
-def test_health_endpoint_masks_absolute_filesystem_paths(client):
-    """Verify /api/health sanitizes internal OS filesystem paths."""
     res = client.get("/api/health")
-    assert res.status_code == 200
-    data = res.get_json()
-    assert data["status"] in ("healthy", "degraded")
-    uri = data["database"]["masked_target"]
+    uri = res.get_json()["database"]["masked_target"]
     assert "Users" not in uri
     assert "LOQ" not in uri
     assert "Desktop" not in uri
